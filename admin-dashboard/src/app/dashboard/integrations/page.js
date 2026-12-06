@@ -114,6 +114,11 @@ export default function IntegrationsPage() {
     const [auditLogs, setAuditLogs] = useState([]);
     const [testResults, setTestResults] = useState({});
     const [testingId, setTestingId] = useState(null);
+    const [alertEmail, setAlertEmail] = useState("");
+    const [alertEmailEffective, setAlertEmailEffective] = useState(null);
+    const [alertEmailSource, setAlertEmailSource] = useState(null);
+    const [alertEmailSaving, setAlertEmailSaving] = useState(false);
+    const [alertEmailMessage, setAlertEmailMessage] = useState(null);
 
     async function testIntegration(id) {
         setTestingId(id);
@@ -141,6 +146,57 @@ export default function IntegrationsPage() {
             setAuditLogs(data.logs || []);
         } catch (err) {
             setError(err.message);
+        }
+    }
+
+    async function loadRideAlertEmail() {
+        try {
+            const data = await authenticatedAdminRequest(
+                "/admin/integrations/settings/admin-ride-alerts"
+            );
+            const setting = data.setting || {};
+            setAlertEmail(setting.email || "");
+            setAlertEmailEffective(setting.effectiveEmail || null);
+            setAlertEmailSource(setting.source || null);
+        } catch (err) {
+            setError(err.message);
+        }
+    }
+
+    async function saveRideAlertEmail() {
+        const email = alertEmail.trim();
+
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            setAlertEmailMessage({
+                type: "error",
+                text: "Enter a valid email address.",
+            });
+            return;
+        }
+
+        setAlertEmailSaving(true);
+        setAlertEmailMessage(null);
+
+        try {
+            const data = await authenticatedAdminRequest(
+                "/admin/integrations/settings/admin-ride-alerts",
+                {
+                    method: "PUT",
+                    body: JSON.stringify({ email }),
+                }
+            );
+            const setting = data.setting || {};
+            setAlertEmail(setting.email || "");
+            setAlertEmailEffective(setting.effectiveEmail || null);
+            setAlertEmailSource(setting.source || null);
+            setAlertEmailMessage({
+                type: "success",
+                text: "Ride alert email saved.",
+            });
+        } catch (err) {
+            setAlertEmailMessage({ type: "error", text: err.message });
+        } finally {
+            setAlertEmailSaving(false);
         }
     }
 
@@ -179,7 +235,7 @@ export default function IntegrationsPage() {
     async function refreshIntegrations() {
         setLoading(true);
         setError("");
-        await Promise.all([loadSettings(), loadAuditLogs()]);
+        await Promise.all([loadSettings(), loadAuditLogs(), loadRideAlertEmail()]);
 
         try {
             const data = await authenticatedAdminRequest("/admin/integrations");
@@ -200,6 +256,7 @@ export default function IntegrationsPage() {
     useEffect(() => {
         loadSettings();
         loadAuditLogs();
+        loadRideAlertEmail();
 
         authenticatedAdminRequest("/admin/integrations")
             .then((data) => {
@@ -319,6 +376,66 @@ export default function IntegrationsPage() {
                             </div>
                         ))}
                     </div>
+                </section>
+
+                <section className="rounded-3xl bg-white p-6 shadow-sm">
+                    <h2 className="text-xl font-bold">Ride Alert Email</h2>
+                    <p className="mt-1 text-sm text-slate-500">
+                        When a new ride goes live, the admin alert email
+                        is sent to this address. Leave it blank to fall
+                        back to the server&apos;s ADMIN_EMAIL setting.
+                    </p>
+
+                    <p className="mt-4 text-sm text-slate-700">
+                        Currently sending to:{" "}
+                        <span className="font-semibold">
+                            {alertEmailEffective || "No recipient configured"}
+                        </span>
+                        {alertEmailSource === "dashboard" && (
+                            <span className="text-slate-500">
+                                {" "}
+                                (saved here)
+                            </span>
+                        )}
+                        {alertEmailSource === "env" && (
+                            <span className="text-slate-500">
+                                {" "}
+                                (from server ADMIN_EMAIL)
+                            </span>
+                        )}
+                    </p>
+
+                    <div className="mt-4 flex flex-wrap items-center gap-3">
+                        <input
+                            type="email"
+                            value={alertEmail}
+                            onChange={(event) =>
+                                setAlertEmail(event.target.value)
+                            }
+                            placeholder="admin@example.com"
+                            className="w-full max-w-md rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:border-[#087F5B]"
+                        />
+                        <button
+                            type="button"
+                            onClick={saveRideAlertEmail}
+                            disabled={alertEmailSaving}
+                            className="rounded-xl bg-[#087F5B] px-5 py-3 text-sm font-bold text-white disabled:opacity-50"
+                        >
+                            {alertEmailSaving ? "Saving..." : "Save"}
+                        </button>
+                    </div>
+
+                    {alertEmailMessage && (
+                        <p
+                            role="alert"
+                            className={`mt-4 rounded-xl p-4 text-sm ${alertEmailMessage.type === "success"
+                                ? "bg-emerald-50 text-emerald-700"
+                                : "bg-red-50 text-red-700"
+                                }`}
+                        >
+                            {alertEmailMessage.text}
+                        </p>
+                    )}
                 </section>
 
                 <section className="rounded-3xl bg-white p-6 shadow-sm">

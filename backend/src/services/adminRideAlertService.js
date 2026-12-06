@@ -8,8 +8,11 @@
 //      "admin:alerts" room (every connected admin socket joins it in
 //      realtime/rooms/userRooms.js), rendered by the dashboard's
 //      global AdminRideAlerts listener on ANY dashboard page.
-//   2. Email to ADMIN_EMAIL over the existing SMTP setup
-//      (integrations/email/emailService.js).
+//   2. Email over the existing SMTP setup
+//      (integrations/email/emailService.js) to the ride-alert
+//      recipient: the dashboard-managed "admin-ride-alerts"
+//      IntegrationSetting email when set, otherwise the ADMIN_EMAIL
+//      env var (see getRideAlertEmailSetting below).
 //   3. WhatsApp to the admin — only when configured; see
 //      services/adminWhatsAppService.js for the env vars still needed.
 // The alert (with the ride area's driver picture) is stored in
@@ -28,12 +31,33 @@
 const Driver = require("../models/Driver");
 const User = require("../models/User");
 const AdminRideAlert = require("../models/AdminRideAlert");
+const IntegrationSetting = require("../models/IntegrationSetting");
 const { publishEvent } = require("./socketService");
 const { sendEmail } = require("../integrations/email/emailService");
 const { sendAdminWhatsAppMessage } = require("./adminWhatsAppService");
 
 const ADMIN_ALERT_ROOM = "admin:alerts";
 const ALERT_RADIUS_METERS = 15000;
+const RIDE_ALERT_EMAIL_SETTING_KEY = "admin-ride-alerts";
+
+// Ride-alert recipient resolution: the email saved from the admin
+// dashboard (IntegrationSetting "admin-ride-alerts") wins when set;
+// otherwise fall back to the ADMIN_EMAIL env var, so behaviour is
+// unchanged until an admin saves an address in the dashboard.
+async function getRideAlertEmailSetting() {
+    const setting = await IntegrationSetting.findOne({
+        key: RIDE_ALERT_EMAIL_SETTING_KEY,
+    }).lean();
+
+    const savedEmail = setting?.email?.trim() || "";
+    const envEmail = process.env.ADMIN_EMAIL?.trim() || "";
+
+    return {
+        savedEmail,
+        effectiveEmail: savedEmail || envEmail || null,
+        source: savedEmail ? "dashboard" : envEmail ? "env" : null,
+    };
+}
 
 function displayName(user) {
     return (
@@ -206,7 +230,8 @@ async function notifyAdminsOfNewRide(ride) {
 
         const text = alertText(alert);
 
-        const adminEmail = process.env.ADMIN_EMAIL?.trim();
+        const { effectiveEmail: adminEmail } =
+            await getRideAlertEmailSetting();
         if (adminEmail) {
             try {
                 await sendEmail({
@@ -243,6 +268,8 @@ async function notifyAdminsOfNewRide(ride) {
 module.exports = {
     ADMIN_ALERT_ROOM,
     ALERT_RADIUS_METERS,
+    RIDE_ALERT_EMAIL_SETTING_KEY,
+    getRideAlertEmailSetting,
     notifyAdminsOfNewRide,
     serializeAdminRideAlert,
 };

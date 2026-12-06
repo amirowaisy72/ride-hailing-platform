@@ -8,6 +8,10 @@ const {
     getFirebaseAuth,
     getFirebaseMessaging,
 } = require("../services/firebaseService");
+const {
+    RIDE_ALERT_EMAIL_SETTING_KEY,
+    getRideAlertEmailSetting,
+} = require("../services/adminRideAlertService");
 const fs = require("fs");
 const path = require("path");
 const { protect } = require("../middleware/authMiddleware");
@@ -270,6 +274,80 @@ router.patch("/settings/:key", async (req, res) => {
         return res.status(500).json({
             success: false,
             message: "Unable to update integration setting",
+        });
+    }
+});
+
+// Ride-alert recipient email: a value-style setting on the same
+// IntegrationSetting model (key "admin-ride-alerts"). The dashboard
+// value wins when set; the ADMIN_EMAIL env var is the fallback, and
+// GET reports the effective recipient actually in use.
+router.get("/settings/admin-ride-alerts", async (req, res) => {
+    try {
+        const { savedEmail, effectiveEmail, source } =
+            await getRideAlertEmailSetting();
+
+        return res.json({
+            success: true,
+            setting: {
+                key: RIDE_ALERT_EMAIL_SETTING_KEY,
+                email: savedEmail,
+                effectiveEmail,
+                source,
+            },
+        });
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: "Unable to load ride alert email setting",
+        });
+    }
+});
+
+router.put("/settings/admin-ride-alerts", async (req, res) => {
+    try {
+        const email = String(req.body?.email ?? "").trim();
+
+        // An empty value clears the dashboard override, restoring
+        // the ADMIN_EMAIL env fallback.
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            return res.status(400).json({
+                success: false,
+                message: "Enter a valid email address",
+            });
+        }
+
+        await IntegrationSetting.findOneAndUpdate(
+            { key: RIDE_ALERT_EMAIL_SETTING_KEY },
+            {
+                $set: {
+                    email,
+                    updatedBy: req.user._id,
+                },
+            },
+            {
+                new: true,
+                upsert: true,
+                runValidators: true,
+            }
+        );
+
+        const { savedEmail, effectiveEmail, source } =
+            await getRideAlertEmailSetting();
+
+        return res.json({
+            success: true,
+            setting: {
+                key: RIDE_ALERT_EMAIL_SETTING_KEY,
+                email: savedEmail,
+                effectiveEmail,
+                source,
+            },
+        });
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: "Unable to update ride alert email setting",
         });
     }
 });
