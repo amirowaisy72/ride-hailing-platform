@@ -15,6 +15,7 @@ import {
 } from "@/lib/tokenManager";
 import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
+import { Geolocation } from "@capacitor/geolocation";
 import { registerPushNotifications } from "@/lib/pushNotifications";
 import { chatDeepLink } from "@/lib/chatLinks";
 import {
@@ -30,10 +31,50 @@ import {
 
 const AuthContext = createContext(null);
 
+// Best-effort: the phone's current GPS fix for the report below, or
+// null. Only reads a position when location permission is ALREADY
+// granted — a launch/login must never spring a permission prompt —
+// and prefers the system's recent cached fix so the report is not
+// held up waiting for GPS. Never throws.
+async function currentFixOrNull() {
+    try {
+        const permissions = await Geolocation.checkPermissions();
+        const granted =
+            permissions?.location === "granted" ||
+            permissions?.coarseLocation === "granted";
+        if (!granted) return null;
+
+        const position = await Geolocation.getCurrentPosition({
+            enableHighAccuracy: true,
+            timeout: 8000,
+            maximumAge: 30000,
+        });
+
+        const { latitude, longitude } = position?.coords || {};
+        if (
+            !Number.isFinite(latitude) ||
+            !Number.isFinite(longitude) ||
+            Math.abs(latitude) > 90 ||
+            Math.abs(longitude) > 180 ||
+            (latitude === 0 && longitude === 0)
+        ) {
+            return null;
+        }
+
+        return { latitude, longitude };
+    } catch {
+        return null;
+    }
+}
+
 // Best-effort: tell the backend which app version this user opened,
 // so the admin dashboard can show users-per-version. Never throws
 // and never blocks sign-in; runs only on native apps, where
 // App.getInfo() returns the Play versionName/build (versionCode).
+// The same report also carries the phone's current GPS fix when one
+// is available: this report IS the passenger-presence signal (the
+// Overview "Online Passengers" card reads its timestamp), so the
+// admin Live Map plots the same online passengers at this location.
 async function reportAppVersion(accessToken) {
     try {
         if (!Capacitor.isNativePlatform() || !accessToken) return;
@@ -43,6 +84,8 @@ async function reportAppVersion(accessToken) {
 
         if (!info.version || !Number.isInteger(code)) return;
 
+        const fix = await currentFixOrNull();
+
         await apiRequest("/account/app-version", {
             method: "POST",
             token: accessToken,
@@ -50,6 +93,7 @@ async function reportAppVersion(accessToken) {
                 appVersion: info.version,
                 appVersionCode: code,
                 platform: Capacitor.getPlatform(),
+                ...(fix || {}),
             }),
         });
     } catch {

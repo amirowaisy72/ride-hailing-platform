@@ -17,11 +17,13 @@ import {
 maplibregl.setWorkerUrl("/maplibre-worker.mjs");
 
 // Live Map (Update 3, 5 Dec 2026). Online drivers are plotted at
-// their live location; online passengers are passengers with a ride
-// in flight, plotted at that ride's pickup (the backend stores no
-// live passenger GPS). Every user gets a radar-style radius circle.
-// The snapshot refreshes every 15s, and driver positions also stream
-// in live over the admin socket between refreshes.
+// their live location; online passengers are the same passengers
+// the Overview card counts (app active within the last 15 minutes),
+// plotted at the real location their app reported — passengers with
+// a ride in flight but no reported location appear at that ride's
+// pickup. Every user gets a radar-style radius circle. The snapshot
+// refreshes every 15s, and driver positions also stream in live over
+// the admin socket between refreshes.
 const RADAR_RADIUS_METERS = 2000;
 const REFRESH_MS = 15000;
 const ROLE_COLORS = { DRIVER: "#087F5B", PASSENGER: "#2563EB" };
@@ -341,7 +343,8 @@ export default function LiveMapPage() {
                         {counts.passengersOnline}
                     </p>
                     <p className="mt-1 text-xs text-slate-400">
-                        Passengers with a ride in flight, shown at pickup.
+                        Active in the last 15 minutes, shown at the
+                        location their app reported.
                     </p>
                 </section>
                 <section className="rounded-2xl bg-white p-5 shadow-sm">
