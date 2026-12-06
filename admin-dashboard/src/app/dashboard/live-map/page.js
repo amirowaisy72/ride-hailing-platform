@@ -89,6 +89,7 @@ export default function LiveMapPage() {
     });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [mapTilesBlocked, setMapTilesBlocked] = useState(false);
     const [selected, setSelected] = useState(null);
 
     const mapContainerRef = useRef(null);
@@ -163,13 +164,61 @@ export default function LiveMapPage() {
 
         const map = new maplibregl.Map({
             container: mapContainerRef.current,
-            style: "https://tiles.openfreemap.org/styles/liberty",
+            // Inline raster basemap: no external style JSON to fetch.
+            // CARTO Voyager tiles first, OpenStreetMap as fallback.
+            style: {
+                version: 8,
+                sources: {
+                    basemap: {
+                        type: "raster",
+                        tiles: [
+                            "https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
+                        ],
+                        tileSize: 256,
+                        attribution: "© OpenStreetMap contributors © CARTO",
+                    },
+                },
+                layers: [{ id: "basemap", type: "raster", source: "basemap" }],
+            },
             center: [74.3587, 31.5204],
             zoom: 11,
         });
 
         map.addControl(new maplibregl.NavigationControl(), "top-right");
         mapRef.current = map;
+
+        // Basemap fallback: if CARTO tiles error out, or none arrive
+        // within 12s (CDN blocked or very slow on the admin's network),
+        // switch the same source to OpenStreetMap tiles. If those also
+        // never arrive, tell the admin instead of an endless blank map.
+        let basemapTileSeen = false;
+        let basemapFellBack = false;
+        const fallBackBasemap = () => {
+            try {
+                const source = map.getSource("basemap");
+                if (basemapFellBack || !source || !source.setTiles) return;
+                basemapFellBack = true;
+                source.setTiles([
+                    "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                ]);
+            } catch {
+                // Map already torn down; nothing to fall back on.
+            }
+        };
+        map.on("data", (event) => {
+            if (event.sourceId === "basemap" && event.tile) {
+                basemapTileSeen = true;
+            }
+        });
+        map.on("error", (event) => {
+            if (event && event.sourceId === "basemap") fallBackBasemap();
+        });
+        setTimeout(() => {
+            if (!basemapTileSeen) fallBackBasemap();
+        }, 12000);
+        setTimeout(() => {
+            if (!basemapTileSeen) setMapTilesBlocked(true);
+        }, 25000);
 
         map.on("load", () => {
             map.addSource("radar", {
@@ -386,6 +435,12 @@ export default function LiveMapPage() {
                 {!loading && users.length === 0 && (
                     <p className="absolute inset-x-0 top-3 mx-auto w-fit rounded-full bg-white/90 px-4 py-1.5 text-xs font-bold text-slate-600 shadow">
                         No drivers available and no rides in flight right now.
+                    </p>
+                )}
+                {mapTilesBlocked && (
+                    <p className="absolute inset-x-0 top-3 mx-auto w-fit rounded-full bg-red-50 px-4 py-1.5 text-xs font-bold text-red-700 shadow">
+                        Map tiles could not be loaded. Please check the
+                        internet connection or try another network.
                     </p>
                 )}
             </section>
