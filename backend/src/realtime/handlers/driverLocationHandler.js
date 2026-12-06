@@ -256,6 +256,16 @@ const registerDriverLocationHandler = (io, socket) => {
                 });
             }
 
+            // Live admin map (Update 3, 5 Dec 2026): stream the new
+            // position to admins watching the dashboard map.
+            io.to("admin:alerts").emit("admin:driver:location", {
+                driverId: driver._id.toString(),
+                userId: socket.user.id,
+                latitude,
+                longitude,
+                updatedAt: now.toISOString(),
+            });
+
             const activeRide = await db
                 .collection("rides")
                 .findOne({

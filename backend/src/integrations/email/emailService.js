@@ -1,6 +1,18 @@
 const nodemailer = require("nodemailer");
 const IntegrationSetting = require("../../models/IntegrationSetting");
 
+function createTransporter() {
+    return nodemailer.createTransport({
+        host: process.env.SMTP_HOST,
+        port: Number(process.env.SMTP_PORT || 587),
+        secure: process.env.SMTP_PORT === "465",
+        auth: {
+            user: process.env.SMTP_USER,
+            pass: process.env.SMTP_PASS,
+        },
+    });
+}
+
 const sendOTPEmail = async (email, otp) => {
     const setting = await IntegrationSetting.findOne({
         key: "otp-email",
@@ -12,15 +24,7 @@ const sendOTPEmail = async (email, otp) => {
         throw error;
     }
 
-    const transporter = nodemailer.createTransport({
-        host: process.env.SMTP_HOST,
-        port: Number(process.env.SMTP_PORT || 587),
-        secure: process.env.SMTP_PORT === "465",
-        auth: {
-            user: process.env.SMTP_USER,
-            pass: process.env.SMTP_PASS,
-        },
-    });
+    const transporter = createTransporter();
 
     await transporter.sendMail({
         from: process.env.SMTP_FROM,
@@ -30,4 +34,19 @@ const sendOTPEmail = async (email, otp) => {
     });
 };
 
-module.exports = { sendOTPEmail };
+// Generic plain-text email over the same SMTP configuration as OTP
+// mail (Safar Updates, 5 Dec 2026). Used for admin alerts; callers
+// decide the recipient and handle failures — this throws on SMTP
+// errors exactly like sendOTPEmail does.
+const sendEmail = async ({ to, subject, text }) => {
+    const transporter = createTransporter();
+
+    await transporter.sendMail({
+        from: process.env.SMTP_FROM,
+        to,
+        subject,
+        text,
+    });
+};
+
+module.exports = { sendOTPEmail, sendEmail };

@@ -64,6 +64,15 @@ app.use(
     "/api/v1/admin/notifications",
     require("./routes/adminNotificationRoutes")
 );
+// Admin ride alerts + live map (Safar Updates, 5 Dec 2026).
+app.use(
+    "/api/v1/admin/ride-alerts",
+    require("./routes/adminRideAlertRoutes")
+);
+app.use(
+    "/api/v1/admin/live-map",
+    require("./routes/adminLiveMapRoutes")
+);
 // App update check: GET is public (app launch check), PUT is admin-only.
 // Mounted at both prefixes from the same router.
 app.use("/api/v1/app-version", require("./routes/appVersionRoutes"));

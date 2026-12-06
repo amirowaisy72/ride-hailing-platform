@@ -8,7 +8,7 @@ import {
     SlidersHorizontal, ShieldCheck, Menu, X,
     LogOut, ChevronRight, PanelLeftClose,
     Bell, CircleDollarSign, Plug, Flag,
-    ShoppingBag, KeyRound, Search,
+    ShoppingBag, KeyRound, Search, Map as MapIcon,
 } from "lucide-react";
 
 import {
@@ -16,6 +16,10 @@ import {
     clearAdminSession,
     authenticatedAdminRequest,
 } from "@/lib/adminSession";
+
+// Update 2/3 (5 Dec 2026): global new-ride alert popups on every
+// dashboard page, plus the Live Map page in the navigation below.
+import AdminRideAlerts from "@/components/AdminRideAlerts";
 
 const navigation = [
     { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
@@ -30,6 +34,8 @@ const navigation = [
     { label: "App Version", href: "/dashboard/app-version", icon: Bell },
     { label: "Announcements", href: "/dashboard/announcements", icon: Bell },
     { label: "Rides", href: "/dashboard/rides", icon: Route },
+    { label: "Ride Alerts", href: "/dashboard/ride-alerts", icon: Bell },
+    { label: "Live Map", href: "/dashboard/live-map", icon: MapIcon },
     { label: "Today Rides", href: "/dashboard/today-rides", icon: Route },
     { label: "Parcels", href: "/dashboard/parcels", icon: Route },
     { label: "Buy & Deliver", href: "/dashboard/buy-deliver", icon: ShoppingBag },
@@ -254,6 +260,8 @@ export default function AdminShell({ children, title = "Dashboard" }) {
                     {children}
                 </div>
             </div>
+
+            <AdminRideAlerts />
         </div>
     );
 }

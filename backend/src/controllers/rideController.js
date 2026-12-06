@@ -210,6 +210,14 @@ const createRide = async (req, res) => {
             estimatedDuration: route.durationMinutes,
         });
 
+        // Admin ride alert (Update 2, 5 Dec 2026): the ride is now
+        // live — alert the admin (dashboard popup + email + WhatsApp
+        // when configured) with the drivers around the pickup area.
+        // Fire-and-forget: the service records the alert and never
+        // throws, so it cannot affect this response.
+        const { notifyAdminsOfNewRide } = require("../services/adminRideAlertService");
+        void notifyAdminsOfNewRide(ride);
+
         // Notify nearby approved, online and available drivers.
         try {
             const { drivers } = await findDriversWithExpandedRadius(
