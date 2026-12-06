@@ -326,7 +326,7 @@ export default function LiveMapPage() {
                 <section className="rounded-2xl bg-white p-5 shadow-sm">
                     <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-500">
                         <CarFront size={15} className="text-[#087F5B]" />
-                        Drivers online
+                        Available drivers
                     </p>
                     <p className="mt-2 text-3xl font-extrabold text-slate-900">
                         {counts.driversOnline}
@@ -382,7 +382,7 @@ export default function LiveMapPage() {
                 )}
                 {!loading && users.length === 0 && (
                     <p className="absolute inset-x-0 top-3 mx-auto w-fit rounded-full bg-white/90 px-4 py-1.5 text-xs font-bold text-slate-600 shadow">
-                        No drivers online and no rides in flight right now.
+                        No drivers available and no rides in flight right now.
                     </p>
                 )}
             </section>
