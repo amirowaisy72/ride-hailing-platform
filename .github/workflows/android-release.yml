@@ -42,7 +42,18 @@ jobs:
           java-version: "17"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        # The android-actions/setup-android action fails on current runners:
+        # it tries to install the obsolete `tools` package, which no longer
+        # exists. Use the SDK preinstalled on the runner directly instead.
+        run: |
+          SDK_DIR="$ANDROID_SDK_ROOT/cmdline-tools"
+          if [ -x "$SDK_DIR/latest/bin/sdkmanager" ]; then
+            SDK="$SDK_DIR/latest/bin/sdkmanager"
+          else
+            SDK=$(ls -d "$SDK_DIR"/*/bin/sdkmanager | head -n 1)
+          fi
+          yes | "$SDK" --licenses
+          "$SDK" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Decode keystore and inject signing config (runner only, never committed)
         env:
@@ -76,10 +87,10 @@ jobs:
           signing = (
               "    signingConfigs {\n"
               "        release {\n"
-              '            storeFile file("release.keystore")\n'
-              '            storePassword System.getenv("KEYSTORE_PASSWORD")\n'
-              '            keyAlias System.getenv("KEY_ALIAS")\n'
-              '            keyPassword System.getenv("KEY_PASSWORD")\n'
+              "            storeFile file(\"release.keystore\")\n"
+              "            storePassword System.getenv(\"KEYSTORE_PASSWORD\")\n"
+              "            keyAlias System.getenv(\"KEY_ALIAS\")\n"
+              "            keyPassword System.getenv(\"KEY_PASSWORD\")\n"
               "        }\n"
               "    }\n"
           )
@@ -103,6 +114,6 @@ jobs:
       - name: Upload .aab artifact
         uses: actions/upload-artifact@v4
         with:
-          name: safar-release-1.0.3
+          name: safar-release-1.0.10
           path: driver-passenger-frontend/android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
