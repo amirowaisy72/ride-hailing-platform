@@ -7,8 +7,8 @@ import {
 } from "lucide-react";
 import SafarLoader from "@/components/SafarLoader";
 import {
-    consumeRestoredPhotos, isPickerCancelled, pickGalleryPhotos,
-    takeCameraPhoto, useIsNative,
+    consumeRestoredPhotos, isPickerCancelled, onRestoredPhoto,
+    pickGalleryPhotos, takeCameraPhoto, useIsNative,
 } from "@/lib/nativePhoto";
 import {
     fetchMyDocuments,
@@ -50,6 +50,10 @@ export default function MissingPhotosGate({ token, onDone }) {
     const native = useIsNative();
     const inputRefs = useRef({});
     const restoreCheckedRef = useRef(false);
+    const filesRef = useRef({});
+    useEffect(() => {
+        filesRef.current = files;
+    });
 
     const finish = useCallback(() => {
         if (doneRef.current) return;
@@ -126,8 +130,25 @@ export default function MissingPhotosGate({ token, onDone }) {
                 );
             }
         })();
+        // A restored result can also land AFTER the check above ran
+        // (cold start on a slow device): apply it when it arrives
+        // instead of leaving the driver with an empty slot.
+        const unsubscribe = onRestoredPhoto(async ({ flow, key }) => {
+            if (!alive || flow !== "gate") return;
+            if (!RETROACTIVE_PHOTO_TYPES.includes(key)) return;
+            if (filesRef.current[key]) return;
+            const restored = await consumeRestoredPhotos("gate", key).catch(
+                () => null
+            );
+            if (!alive || !restored?.length) return;
+            selectFile(key, restored[0]);
+            setMessage(
+                "Your photo from before the restart was recovered — tap Upload Photo."
+            );
+        });
         return () => {
             alive = false;
+            unsubscribe();
         };
     }, [native]);
 

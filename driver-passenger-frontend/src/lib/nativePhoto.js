@@ -232,6 +232,36 @@ export async function takeCameraPhoto({ pending } = {}) {
 // screen that owns the slot converts it to Files on mount.
 let restoreListenerInstalled = false;
 
+// Pick screens can subscribe to be told the moment a restored photo
+// lands, so a result that arrives after their mount-time check still
+// gets applied instead of making the user pick the photo again.
+const restoredListeners = new Set();
+
+export function onRestoredPhoto(listener) {
+    if (typeof listener !== "function") return () => {};
+    restoredListeners.add(listener);
+    return () => {
+        restoredListeners.delete(listener);
+    };
+}
+
+function notifyRestored(flow, key) {
+    for (const listener of [...restoredListeners]) {
+        try {
+            listener({ flow, key });
+        } catch {
+            // A broken subscriber must never break the restore.
+        }
+    }
+}
+
+// How long a pick screen waits for a restored result after relaunch.
+// The result can arrive seconds after a cold start (slow device, the
+// plugin copying the photo to cache), so a single short wait used to
+// miss it and the photo was lost even though it had been delivered.
+const RESTORE_WAIT_MS = 5000;
+const RESTORE_POLL_MS = 250;
+
 export async function installPhotoRestoreListener() {
     if (restoreListenerInstalled || typeof window === "undefined") return;
     if (!isNative()) return;
@@ -267,6 +297,7 @@ async function handleRestoredResult(event) {
             savedAt: Date.now(),
         });
         clearPendingPick();
+        notifyRestored(pending.flow, pending.key);
     } catch {
         // A failed restore must never break the app.
     }
@@ -287,13 +318,20 @@ export async function consumeRestoredPhotos(flow, key) {
         if (!record || record.flow !== flow || record.key !== key) return null;
         return finishConsume(record);
     }
-    // A pick was in flight when the app died: give the stored
-    // restored result a moment to arrive after subscribing.
+    // A pick was in flight when the app died: the stored restored
+    // result can arrive seconds after relaunch, so poll for it instead
+    // of giving up after one short wait — a missed window used to
+    // lose the photo even though it had been delivered.
     await installPhotoRestoreListener();
-    await new Promise((resolve) => setTimeout(resolve, 350));
-    const fresh = readJson(RESTORED_PHOTO_KEY);
-    if (!fresh || fresh.flow !== flow || fresh.key !== key) return null;
-    return finishConsume(fresh);
+    const deadline = Date.now() + RESTORE_WAIT_MS;
+    for (;;) {
+        const fresh = readJson(RESTORED_PHOTO_KEY);
+        if (fresh && fresh.flow === flow && fresh.key === key) {
+            return finishConsume(fresh);
+        }
+        if (Date.now() >= deadline) return null;
+        await new Promise((resolve) => setTimeout(resolve, RESTORE_POLL_MS));
+    }
 }
 
 async function finishConsume(record) {
