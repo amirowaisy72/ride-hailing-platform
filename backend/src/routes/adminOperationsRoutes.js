@@ -18,10 +18,19 @@ const {
     lookupUserByEmail,
 } = require("../controllers/adminUserLookupController");
 
+const {
+    getToday,
+    getDriverCalls,
+    recordDriverCall,
+} = require("../controllers/adminTodayController");
+
 const router = express.Router();
 
 router.use(protect, authorize("ADMIN"));
 
+router.get("/today", getToday);
+router.get("/driver-calls", getDriverCalls);
+router.post("/driver-calls/:driverId", recordDriverCall);
 router.get("/overview", getOverview);
 router.get("/important", getImportant);
 router.get("/today-rides", getTodayRides);

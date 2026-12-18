@@ -24,6 +24,12 @@ const serviceAreaSchema = new mongoose.Schema(
                 required: true,
             },
         },
+        // Launch focus: while any active area has this on, rides may only
+        // START inside a focus area. They may still end anywhere active.
+        focus: {
+            type: Boolean,
+            default: false,
+        },
         active: {
             type: Boolean,
             default: false,

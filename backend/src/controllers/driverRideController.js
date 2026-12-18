@@ -6,6 +6,7 @@ const DriverMissedRide = require("../models/DriverMissedRide");
 const RideOffer = require("../models/RideOffer");
 const { canReceiveRideRequests } = require("../services/eligibilityService");
 const { servableRideTypes } = require("../services/driverMatchingService");
+const { RIDE_EXPIRY_MS, searchStartedSince } = require("../services/rideTiming");
 const { buildPassengerVerification } = require("./safetyController");
 
 const getAvailableRides = async (req, res) => {
@@ -69,7 +70,7 @@ const getAvailableRides = async (req, res) => {
             status: { $in: ["REQUESTED", "SEARCHING", "BIDDING"] },
             driverId: null,
             _id: { $nin: missedRideIds },
-            createdAt: { $gte: new Date(Date.now() - 15 * 60 * 1000) },
+            ...searchStartedSince(new Date(Date.now() - RIDE_EXPIRY_MS)),
             pickup: {
                 $near: {
                     $geometry: driver.currentLocation,

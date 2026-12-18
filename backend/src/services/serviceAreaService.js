@@ -1,6 +1,6 @@
 const ServiceArea = require("../models/ServiceArea");
 
-const isLocationSupported = async (latitude, longitude) => {
+const isLocationSupported = async (latitude, longitude, extraFilter = {}) => {
   const lat = Number(latitude);
   const lng = Number(longitude);
 
@@ -15,6 +15,7 @@ const isLocationSupported = async (latitude, longitude) => {
 
   const area = await ServiceArea.findOne({
     active: true,
+    ...extraFilter,
     polygon: {
       $geoIntersects: {
         $geometry: {
@@ -31,4 +32,22 @@ const isLocationSupported = async (latitude, longitude) => {
   };
 };
 
-module.exports = { isLocationSupported };
+// Where a ride may start. With no focus area set this is the same
+// question as isLocationSupported.
+const isPickupSupported = async (latitude, longitude) => {
+  const focusCities = await ServiceArea.distinct("city", {
+    active: true,
+    focus: true,
+  });
+
+  if (!focusCities.length) {
+    return isLocationSupported(latitude, longitude);
+  }
+
+  const result = await isLocationSupported(latitude, longitude, {
+    focus: true,
+  });
+  return { ...result, focusCities };
+};
+
+module.exports = { isLocationSupported, isPickupSupported };

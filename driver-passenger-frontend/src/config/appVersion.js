@@ -3,5 +3,5 @@
 // so the backend can enforce new-version-only rules without breaking
 // older apps: a client that sends no version header is treated as
 // an old client and keeps the old behaviour.
-export const APP_VERSION_NAME = "1.0.10";
-export const APP_VERSION_CODE = 12;
+export const APP_VERSION_NAME = "1.0.11";
+export const APP_VERSION_CODE = 13;

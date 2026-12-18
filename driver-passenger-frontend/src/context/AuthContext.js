@@ -2,6 +2,7 @@
 
 import {
     createContext,
+    useCallback,
     useContext,
     useEffect,
     useState,
@@ -16,8 +17,10 @@ import {
 import { Capacitor } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { Geolocation } from "@capacitor/geolocation";
+import ConnectionProblem from "@/components/ConnectionProblem";
 import { registerPushNotifications } from "@/lib/pushNotifications";
 import { chatDeepLink } from "@/lib/chatLinks";
+import { pushTarget } from "@/lib/pushRouting";
 import {
     saveRefreshToken,
     getRefreshToken,
@@ -30,6 +33,8 @@ import {
 } from "@/lib/socket";
 
 const AuthContext = createContext(null);
+
+const RESTORE_RETRY_MS = [1500, 4000];
 
 // Best-effort: the phone's current GPS fix for the report below, or
 // null. Only reads a position when location permission is ALREADY
@@ -106,6 +111,7 @@ export function AuthProvider({ children }) {
     const [user, setUser] = useState(null);
     const [token, setToken] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [offline, setOffline] = useState(false);
 
     useEffect(() => {
         let active = true;
@@ -162,45 +168,57 @@ export function AuthProvider({ children }) {
         };
     }, []);
 
-    useEffect(() => {
-        let active = true;
+    // Signs the user back in from the stored session. A weak connection
+    // is not a sign-out: it used to send people to the login page (most
+    // often right after choosing a document photo), so keep the session
+    // and offer a retry instead. Only the server can end it, with a 401.
+    const restoreSession = useCallback(async (isActive = () => true) => {
+        setOffline(false);
+        setLoading(true);
 
-        async function restoreSession() {
+        for (let attempt = 0; attempt <= RESTORE_RETRY_MS.length; attempt++) {
             try {
-                const savedRefresh = await getRefreshToken();
-
-                if (!savedRefresh) return;
+                if (!(await getRefreshToken())) break;
 
                 const accessToken = await renewAccessToken();
-
                 const profile = await apiRequest("/auth/me", {
                     token: accessToken,
                 });
+                if (!isActive()) return;
 
-                if (active) {
-                    setToken(accessToken);
-                    setUser(profile.user);
-                    connectRealtime(accessToken);
-                    reportAppVersion(accessToken);
-                }
+                setToken(accessToken);
+                setUser(profile.user);
+                connectRealtime(accessToken);
+                reportAppVersion(accessToken);
+                break;
             } catch (error) {
-                if (active) {
-                    console.error(
-                        "Session restoration failed:",
-                        error.message
-                    );
+                if (!isActive()) return;
+                console.error("Session restoration failed:", error.message);
+                const ended =
+                    [400, 401].includes(error.status) ||
+                    error.message === "Session expired";
+                if (ended) break;
+                if (attempt === RESTORE_RETRY_MS.length) {
+                    setOffline(true);
+                    break;
                 }
-            } finally {
-                if (active) setLoading(false);
+                await new Promise((resolve) =>
+                    setTimeout(resolve, RESTORE_RETRY_MS[attempt])
+                );
+                if (!isActive()) return;
             }
         }
 
-        restoreSession();
+        setLoading(false);
+    }, []);
 
+    useEffect(() => {
+        let active = true;
+        restoreSession(() => active);
         return () => {
             active = false;
         };
-    }, []);
+    }, [restoreSession]);
 
     useEffect(() => {
         const handleTokenRenewed = (event) => {
@@ -291,6 +309,9 @@ export function AuthProvider({ children }) {
                     typeof window !== "undefined" &&
                     window.location.pathname.startsWith("/driver");
                 router.push(onDriverSide ? "/driver" : "/passenger");
+            } else {
+                const target = pushTarget(data.type);
+                if (target) router.push(target);
             }
         }).catch((error) => {
             console.error("Push registration:", error.message);
@@ -358,7 +379,11 @@ export function AuthProvider({ children }) {
         <AuthContext.Provider
             value={{ user, token, loading, login, logout, switchMode }}
         >
-            {children}
+            {offline && !user ? (
+                <ConnectionProblem onRetry={() => restoreSession()} />
+            ) : (
+                children
+            )}
         </AuthContext.Provider>
     );
 }

@@ -32,7 +32,8 @@ const socketAuth = async (socket, next) => {
             algorithms: ["HS256"],
         });
 
-        if (!mongoose.isValidObjectId(decoded.userId)) {
+        // Limited tokens (background GPS) may not open a socket.
+        if (decoded.scope || !mongoose.isValidObjectId(decoded.userId)) {
             return next(new Error("Invalid user"));
         }
 

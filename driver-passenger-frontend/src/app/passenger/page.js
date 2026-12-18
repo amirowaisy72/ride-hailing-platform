@@ -12,6 +12,7 @@ import {
 import { Geolocation } from "@capacitor/geolocation";
 import AuthGuard from "@/components/AuthGuard";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
+import { useSay } from "@/components/i18n/useSay";
 import { useAuth } from "@/context/AuthContext";
 import { useActionDialog } from "@/components/ActionDialog";
 import { getRealtimeSocket } from "@/lib/socket";
@@ -114,6 +115,7 @@ const BD_TERMINAL = ["COMPLETED", "CANCELLED", "DELIVERED", "FAILED"];
 function PassengerDashboard() {
     const { user, token } = useAuth();
     const { t } = useLanguage();
+    const say = useSay();
     const dialog = useActionDialog();
     // Active non-ride requests (Buy & Deliver + parcels) for the strip
     // on the home panel; the ride itself is already surfaced elsewhere.
@@ -271,6 +273,8 @@ function PassengerDashboard() {
 
     const [userLocation, setUserLocation] = useState(null);
     const [currentCity, setCurrentCity] = useState("");
+    const [focusCities, setFocusCities] = useState([]);
+    const [raisingFare, setRaisingFare] = useState(false);
     const [citySupported, setCitySupported] = useState(null);
     useEffect(() => {
         if (!userLocation || !token) return;
@@ -289,6 +293,7 @@ function PassengerDashboard() {
                 );
                 if (!cancelled) {
                     setCitySupported(result.supported);
+                    setFocusCities(result.focusCities || []);
                     setCurrentCity(result.city || "");
                 }
             } catch {
@@ -715,6 +720,29 @@ function PassengerDashboard() {
             setNotification(error.message);
         } finally {
             setSelectingOfferId(null);
+        }
+    }
+    // Raise the offer on the ride that is already searching. The server
+    // tells the drivers again; nothing is cancelled.
+    async function raiseRideFare(requestedPrice) {
+        const rideId = activeRide?._id;
+        if (!rideId || raisingFare) return;
+        setRaisingFare(true);
+        try {
+            const data = await apiRequest(`/rides/${rideId}/fare`, {
+                method: "PATCH",
+                token,
+                body: JSON.stringify({ requestedPrice }),
+            });
+            setActiveRide((previous) =>
+                previous && String(previous._id) === String(rideId)
+                    ? { ...previous, ...data.ride }
+                    : previous
+            );
+        } catch (error) {
+            setNotification(error.message);
+        } finally {
+            setRaisingFare(false);
         }
     }
     async function bookRide() {
@@ -1397,13 +1425,14 @@ function PassengerDashboard() {
                     </button>
                 </div>
 
-                <div className={`pointer-events-auto flex min-w-0 items-center gap-2 rounded-full bg-pd-surface px-3.5 py-2.5 text-xs font-bold text-pd-text ${FLOATING_SHADOW}`}>
-                    <span className="relative flex h-2.5 w-2.5 shrink-0">
-                        {onlineNearby > 0 && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#087F5B] opacity-60" />}
-                        <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${onlineNearby > 0 ? "bg-[#087F5B]" : "bg-pd-faint"}`} />
-                    </span>
-                    <span className="truncate">{onlineNearby} online nearby</span>
-                </div>
+                {/* Only good news here: "0 online" made people leave
+                    before asking, although drivers are called in. */}
+                {onlineNearby > 0 && (
+                    <div className={`pointer-events-auto flex min-w-0 items-center gap-2 rounded-full bg-pd-surface px-3.5 py-2.5 text-xs font-bold text-pd-text ${FLOATING_SHADOW}`}>
+                        <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#087F5B]" />
+                        <span className="truncate">{onlineNearby} {say("drivers nearby", "ڈرائیور قریب ہیں")}</span>
+                    </div>
+                )}
 
                 <Link href="/passenger/complaints" aria-label="Help"
                     className={`pointer-events-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-pd-surface text-pd-text transition-transform active:scale-95 ${FLOATING_SHADOW}`}>
@@ -1596,7 +1625,7 @@ function PassengerDashboard() {
                     )}
                     <div className="text-center">
                         <strong className="block text-base font-extrabold">
-                            {bookStep === "where" ? "Where are you going?" : bookStep === "ride" ? "Choose your ride" : "Set your fare"}
+                            {bookStep === "where" ? say("Where are you going?", "کہاں جانا ہے؟") : bookStep === "ride" ? say("Choose your ride", "سواری چنیں") : say("Set your fare", "کرایہ طے کریں")}
                         </strong>
                         <span className="mt-1 flex items-center justify-center gap-1.5" role="img"
                             aria-label={`Step ${bookStep === "where" ? 1 : bookStep === "ride" ? 2 : 3} of 3`}>
@@ -1892,7 +1921,15 @@ function PassengerDashboard() {
 
                         {citySupported === false && !destinationSearchMode && (
                             <p className="mt-3 rounded-2xl border border-amber-200 bg-pd-warning-soft p-3 text-sm text-pd-warning">
-                                Service is currently unavailable at your pickup location. Please select a pickup inside an active service area.
+                                {focusCities.length
+                                    ? say(
+                                        `Safar is running in ${focusCities.join(" and ")} right now. Choose a pickup there.`,
+                                        `سفر ابھی ${focusCities.join(" اور ")} میں چل رہی ہے۔ وہاں کی جگہ چنیں۔`
+                                    )
+                                    : say(
+                                        "Safar does not run at this pickup yet. Choose another pickup.",
+                                        "اس جگہ ابھی سفر نہیں چلتی۔ دوسری جگہ چنیں۔"
+                                    )}
                             </p>
                         )}
 
@@ -2101,7 +2138,7 @@ function PassengerDashboard() {
                                 disabled={bookStep === "where" && (!route || routeLoading || citySupported === false)}
                                 className="flex h-16 w-full items-center justify-center gap-2 rounded-2xl bg-pd-accent text-lg font-extrabold text-pd-accent-ink shadow-[0_8px_24px_rgba(8,127,91,0.35)] transition-all active:scale-[0.98] disabled:opacity-60 disabled:shadow-none"
                             >
-                                {bookStep === "where" ? "Next: choose your ride" : "Next: set your fare"}
+                                {bookStep === "where" ? say("Next: choose your ride", "آگے: سواری چنیں") : say("Next: set your fare", "آگے: کرایہ طے کریں")}
                                 <ArrowRight size={22} aria-hidden="true" />
                             </button>
                         )}
@@ -2215,6 +2252,8 @@ function PassengerDashboard() {
                     onAccept={acceptOffer}
                     onReject={rejectOffer}
                     onCancel={cancelRide}
+                    onRaiseFare={raiseRideFare}
+                    raisingFare={raisingFare}
                     cancelling={cancelling}
                     onShowMap={() => setFullScreenMap(true)}
                     token={token}
@@ -2354,8 +2393,9 @@ function MapPickBanner({ target, onCancel }) {
 
 function DriverSearchSheet({
     ride, offers, onlineDrivers, radiusKm, clock, busyId, onAccept, onReject, onCancel,
-    cancelling, onShowMap, token, pickupLabel, destinationLabel,
+    cancelling, onShowMap, token, pickupLabel, destinationLabel, onRaiseFare, raisingFare,
 }) {
+    const say = useSay();
     const [localStart, setLocalStart] = useState(() => Date.now());
     useEffect(() => { setLocalStart(Date.now()); }, [ride._id]);
     const createdAt = ride.createdAt ? new Date(ride.createdAt).getTime() : NaN;
@@ -2368,13 +2408,19 @@ function DriverSearchSheet({
     const searchingLong = !hasOffers && elapsedMs >= LONG_SEARCH_MS;
 
     const title = hasOffers
-        ? `${sortedOffers.length} driver${sortedOffers.length > 1 ? "s" : ""} responded`
-        : ride.status === "REQUESTED" ? "Sending your request" : "Finding your drivers";
+        ? say(
+            `${sortedOffers.length} offer${sortedOffers.length > 1 ? "s" : ""} for you`,
+            `آپ کے لیے ${sortedOffers.length} آفر`
+        )
+        : say("Asking drivers near you", "قریبی ڈرائیوروں سے پوچھ رہے ہیں");
     const subtitle = hasOffers
-        ? "Choose the offer that suits you best"
+        ? say("Choose the one that suits you", "جو مناسب لگے وہ چنیں")
         : onlineDrivers > 0
-            ? `Your offer is shown to ${onlineDrivers} driver${onlineDrivers > 1 ? "s" : ""} within ${radiusKm} km`
-            : "Looking for drivers in your area";
+            ? say(
+                `${onlineDrivers} online driver${onlineDrivers > 1 ? "s" : ""} can see your request`,
+                `${onlineDrivers} آن لائن ڈرائیور آپ کی درخواست دیکھ رہے ہیں`
+            )
+            : say("This can take a few minutes", "اس میں چند منٹ لگ سکتے ہیں");
 
     return (
         <section
@@ -2426,10 +2472,10 @@ function DriverSearchSheet({
                             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
                             <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
                         </span>
-                        {onlineDrivers} online · {radiusKm} km range
+                        {say(`Within ${radiusKm} km`, `${radiusKm} کلومیٹر کے اندر`)}
                     </span>
                     <span className="flex items-center gap-1 tabular-nums">
-                        <Clock size={12} aria-hidden="true" /> Searching {formatClock(elapsedMs)}
+                        <Clock size={12} aria-hidden="true" /> {formatClock(elapsedMs)}
                     </span>
                 </div>
             </div>
@@ -2458,10 +2504,13 @@ function DriverSearchSheet({
                         <NearbyDriversWaiting onlineDrivers={onlineDrivers} radiusKm={radiusKm} vehicleType={ride.vehicleType} />
                     )}
 
-                    {searchingLong && (
-                        <p className="mt-3 rounded-2xl border border-amber-200 bg-pd-warning-soft p-3 text-xs leading-relaxed text-pd-warning">
-                            No offers yet. Drivers may be busy. You can keep waiting, or cancel and request again with a higher fare.
-                        </p>
+                    {!hasOffers && (
+                        <RaiseFare
+                            fare={Number(ride.requestedPrice)}
+                            highlight={searchingLong}
+                            busy={raisingFare}
+                            onRaise={onRaiseFare}
+                        />
                     )}
 
                     <div className="mt-4 rounded-2xl border border-pd-line p-4">
@@ -2519,20 +2568,55 @@ function DriverSearchSheet({
     );
 }
 
+// One tap to offer more while the search keeps running.
+function RaiseFare({ fare, highlight, busy, onRaise }) {
+    const say = useSay();
+    const step = fare >= 500 ? 50 : 20;
+
+    return (
+        <div className={`mt-3 rounded-2xl p-4 ${highlight ? "bg-pd-warning-soft" : "bg-pd-surface-2"}`}>
+            <p className="text-sm font-bold">
+                {highlight
+                    ? say("No offer yet. A little more often helps.", "ابھی آفر نہیں آئی۔ تھوڑا زیادہ کرایہ مدد کرتا ہے۔")
+                    : say("Want a driver sooner? Raise your fare.", "جلدی ڈرائیور چاہیے؟ کرایہ بڑھائیں۔")}
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+                {[step, step * 2].map((extra) => (
+                    <button
+                        key={extra}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onRaise(fare + extra)}
+                        className="min-h-12 rounded-xl border border-pd-line-strong bg-pd-surface text-base font-extrabold tabular-nums text-pd-text transition-transform active:scale-[0.98] disabled:opacity-50"
+                    >
+                        {formatPKR(fare + extra)}
+                    </button>
+                ))}
+            </div>
+        </div>
+    );
+}
+
 function NearbyDriversWaiting({ onlineDrivers, radiusKm, vehicleType }) {
+    const say = useSay();
     const visibleAvatars = Math.min(Math.max(onlineDrivers, 0), 5);
     const VehicleIcon = getVehicle(vehicleType)?.Icon || Car;
 
     if (onlineDrivers === 0) {
         return (
-            <div className="rounded-2xl border border-pd-line bg-pd-surface-2 p-5 text-center">
-                <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-pd-surface shadow-sm">
-                    <VehicleIcon size={22} className="text-pd-muted" aria-hidden="true" />
-                </span>
-                <p className="mt-3 text-sm font-bold">No drivers online in your area yet</p>
-                <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-pd-muted">
-                    We&apos;re still searching within {radiusKm} km and will alert you the moment a driver sends an offer.
-                </p>
+            <div className="flex items-start gap-3 rounded-2xl bg-pd-surface-2 p-4">
+                <Bell size={22} className="mt-0.5 shrink-0 text-pd-accent-text" aria-hidden="true" />
+                <div>
+                    <p className="text-base font-bold">
+                        {say("You can close the app", "آپ ایپ بند کر سکتے ہیں")}
+                    </p>
+                    <p className="mt-1 text-sm leading-relaxed text-pd-muted">
+                        {say(
+                            "Your request stays open for 30 minutes. You get a notification as soon as a driver sends an offer.",
+                            "آپ کی درخواست 30 منٹ کھلی رہے گی۔ ڈرائیور کی آفر آتے ہی آپ کو نوٹیفکیشن ملے گا۔"
+                        )}
+                    </p>
+                </div>
             </div>
         );
     }

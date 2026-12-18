@@ -13,6 +13,7 @@ const {
 } = require("../services/eligibilityService");
 const { notifyAwaitingPassengers } = require("../services/missedRideRetryService");
 const { recordTrailPoint } = require("../services/rideTrailService");
+const { generateDriverLocationToken } = require("../services/tokenService");
 const { pktDateString } = require("../services/dailyAveragesService");
 
 const registerDriver = async (req, res) => {
@@ -273,6 +274,9 @@ const updateOnlineStatus = async (req, res) => {
             success: true,
             isOnline: driver.isOnline,
             isAvailable: driver.isAvailable,
+            ...(driver.isOnline
+                ? { locationToken: generateDriverLocationToken(req.user) }
+                : {}),
         });
     } catch (error) {
         console.error("Driver status error:", error.message);
@@ -402,6 +406,28 @@ const updateDriverLocation = async (req, res) => {
     }
 };
 
+// Without a selected vehicle the app disables "Go online", and nothing
+// told an approved driver to pick one. Use their approved vehicle.
+async function selectApprovedVehicle(driver) {
+    if (driver.currentVehicleId || driver.verificationStatus !== "APPROVED") {
+        return;
+    }
+    const vehicle = await Vehicle.findOne({
+        driverId: driver._id,
+        verificationStatus: "APPROVED",
+        isActive: true,
+    })
+        .sort({ updatedAt: -1 })
+        .select("_id");
+    if (!vehicle) return;
+
+    await Driver.updateOne(
+        { _id: driver._id, currentVehicleId: null },
+        { $set: { currentVehicleId: vehicle._id } }
+    );
+    driver.currentVehicleId = vehicle._id;
+}
+
 const getMyDriverStatus = async (req, res) => {
     try {
         const driver = await Driver.findOne({
@@ -417,7 +443,15 @@ const getMyDriverStatus = async (req, res) => {
             });
         }
 
-        return res.json({ success: true, driver });
+        await selectApprovedVehicle(driver);
+
+        return res.json({
+            success: true,
+            driver,
+            ...(driver.isOnline
+                ? { locationToken: generateDriverLocationToken(req.user) }
+                : {}),
+        });
     } catch {
         return res.status(500).json({
             success: false,

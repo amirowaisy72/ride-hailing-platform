@@ -2,7 +2,7 @@
 const express = require("express");
 const { protect } = require("../middleware/authMiddleware");
 const { authorize } = require("../middleware/roleMiddleware");
-const { createRide, getActiveRide } = require("../controllers/rideController");
+const { createRide, getActiveRide, raiseFare } = require("../controllers/rideController");
 
 const { cancelRide } = require("../controllers/rideCancellationController");
 
@@ -40,6 +40,7 @@ router.get("/waiting-settings", protect, async (req, res) => {
 
 router.post("/", protect, authorize("PASSENGER"), createRide);
 router.get("/active", protect, authorize("PASSENGER"), getActiveRide);
+router.patch("/:rideId/fare", protect, authorize("PASSENGER"), raiseFare);
 router.get("/history", protect, authorize("PASSENGER"), getMyRideHistory);
 router.get("/latest-completed", protect, authorize("PASSENGER"), getLatestCompletedRide);
 // Either party may cancel: the passenger (before OR after driver

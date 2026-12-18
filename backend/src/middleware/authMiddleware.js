@@ -1,7 +1,11 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 
-const protect = async (req, res, next) => {
+const { DRIVER_LOCATION_SCOPE } = require("../services/tokenService");
+
+// `allowedScope` lets one route also accept a limited token. Access
+// tokens carry no scope and work everywhere, as before.
+const authenticate = (allowedScope) => async (req, res, next) => {
     try {
         const authorization = req.headers.authorization;
 
@@ -17,6 +21,10 @@ const protect = async (req, res, next) => {
         const decoded = jwt.verify(token, process.env.JWT_SECRET, {
             algorithms: ["HS256"],
         });
+
+        if (decoded.scope && decoded.scope !== allowedScope) {
+            throw new Error("Token not valid for this route");
+        }
 
         const user = await User.findById(decoded.userId);
 
@@ -37,4 +45,7 @@ const protect = async (req, res, next) => {
     }
 };
 
-module.exports = { protect };
+const protect = authenticate();
+const protectDriverLocation = authenticate(DRIVER_LOCATION_SCOPE);
+
+module.exports = { protect, protectDriverLocation };

@@ -1,4 +1,5 @@
 import { apiRequest } from "@/lib/api";
+import { compressImage } from "@/lib/compressImage";
 
 export const DRIVER_STATUS_CACHE_KEY = "safar-driver-status";
 export const DRIVER_SETUP_DETAILS_CACHE_KEY = "safar-driver-setup-details";
@@ -38,17 +39,19 @@ export function validateDocumentImage(file) {
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
         return "Only JPG, PNG and WebP images are supported.";
     }
-    if (file.size > 10 * 1024 * 1024) {
-        return "Maximum file size is 10 MB.";
-    }
     return "";
 }
 
-// Neither photo takes an expiry date — same as the documents page.
-export async function uploadDriverDocument(token, type, file) {
+// The one way a driver document is uploaded. Shrinks the photo first and
+// goes through apiRequest, which renews an expired sign-in and retries.
+export async function uploadDriverDocument(token, type, file, expiryDate) {
+    const invalid = validateDocumentImage(file);
+    if (invalid) throw new Error(invalid);
+
     const formData = new FormData();
     formData.append("documentType", type);
-    formData.append("document", file);
+    if (expiryDate) formData.append("expiryDate", expiryDate);
+    formData.append("document", await compressImage(file));
     const result = await apiRequest("/drivers/me/documents", {
         method: "POST",
         token,

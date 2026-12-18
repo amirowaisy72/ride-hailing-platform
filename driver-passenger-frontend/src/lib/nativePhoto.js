@@ -30,7 +30,8 @@ const PENDING_PICK_KEY = "safar-pending-photo-pick";
 const RESTORED_PHOTO_KEY = "safar-restored-photo";
 // A pick that started more than a day ago is stale — never deliver it.
 const PICK_TTL_MS = 24 * 60 * 60 * 1000;
-const MAX_PHOTO_BYTES = 10 * 1024 * 1024;
+// Far above any phone photo; uploads are shrunk by compressImage().
+const MAX_PHOTO_BYTES = 40 * 1024 * 1024;
 
 export function isNative() {
     try {
@@ -132,7 +133,7 @@ async function mediaToFile(media, index) {
     const format = media?.metadata?.format || media?.format || "";
     const size = media?.metadata?.size;
     if (size && size > MAX_PHOTO_BYTES) {
-        throw new Error("Maximum file size is 10 MB.");
+        throw new Error("This photo is too large. Please take a new one.");
     }
     // webPath is a localhost URL served by Capacitor's file server;
     // uri (file://) goes through convertFileSrc to the same server.
@@ -148,9 +149,6 @@ async function mediaToFile(media, index) {
     }
     const blob = await res.blob();
     const type = blob.type || mimeFromFormat(format) || "image/jpeg";
-    if (blob.size > MAX_PHOTO_BYTES) {
-        throw new Error("Maximum file size is 10 MB.");
-    }
     const ext = EXT_BY_MIME[type] || "jpg";
     return new File([blob], `photo-${Date.now()}-${index}.${ext}`, { type });
 }

@@ -59,6 +59,15 @@ async function getRideAlertEmailSetting() {
     };
 }
 
+const GPS_FRESH_MS = 2 * 60 * 1000;
+
+function isGpsFresh(lastLocationUpdate) {
+    return Boolean(
+        lastLocationUpdate &&
+            Date.now() - new Date(lastLocationUpdate).getTime() <= GPS_FRESH_MS
+    );
+}
+
 function displayName(user) {
     return (
         [user?.firstName, user?.lastName].filter(Boolean).join(" ") ||
@@ -111,6 +120,9 @@ async function driversNearPickup(pickup, isOnline) {
             phone: user?.phone || null,
             distanceMeters: Math.round(driver.distanceMeters),
             isAvailable: driver.isAvailable === true,
+            // "Online" only means the switch was left on. Without a
+            // recent GPS fix the driver is probably not there.
+            gpsFresh: isGpsFresh(driver.lastLocationUpdate),
         };
     });
 }
@@ -124,6 +136,7 @@ function serializeAdminRideAlert(alert) {
         phone: driver.phone,
         distanceMeters: driver.distanceMeters,
         isAvailable: driver.isAvailable === true,
+        gpsFresh: driver.gpsFresh === true,
     });
 
     return {
@@ -163,7 +176,7 @@ function alertText(alert) {
     const driverLine = (driver) =>
         `- ${driver.name} — ${driver.phone || "no phone"} (${(
             driver.distanceMeters / 1000
-        ).toFixed(1)} km)`;
+        ).toFixed(1)} km)${driver.gpsFresh ? "" : " - GPS purana, call karein"}`;
 
     return [
         "New ride is active on Safar.",
@@ -177,6 +190,7 @@ function alertText(alert) {
             ? alert.onlineDrivers.map(driverLine)
             : ["- none"]),
         "",
+        "App drivers ko notification bhej rahi hai. Jaldi offer ke liye qareebi driver ko khud call karein.",
         `Offline drivers in area by last location (${alert.offlineDrivers.length}):`,
         ...(alert.offlineDrivers.length
             ? alert.offlineDrivers.map(driverLine)

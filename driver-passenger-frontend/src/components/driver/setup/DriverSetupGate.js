@@ -12,6 +12,7 @@ import {
     fetchDriverStatus,
     getDriverSetupDetailsKey,
     getDriverStatusKey,
+    uploadDriverDocument,
 } from "@/components/driver/setup/setupData";
 
 const readSet = (key) => {
@@ -147,31 +148,13 @@ export default function DriverSetupGate({ token, userId, driver }) {
         setNotice("");
 
         try {
-            const formData = new FormData();
-            formData.append("documentType", type);
-            // Expiry is required only for the document types whose
-            // setupConfig entry says so (DRIVING_LICENSE). Do NOT
-            // hardcode the list here: VEHICLE_REGISTRATION no longer
-            // needs an expiry, and the flow only shows a date picker
-            // for needsExpiry types — a hardcoded check here would
-            // demand a date the driver was never asked for.
-            // NOTE: the backend must match — it still requires an
-            // expiry for VEHICLE_REGISTRATION in
-            // driverDocumentController.js (requiresExpiry). Remove
-            // VEHICLE_REGISTRATION there or this upload gets a 400.
             const needsExpiry = SETUP_DOCS.find((doc) => doc.type === type)?.needsExpiry === true;
-            if (needsExpiry) {
-                if (!expiryDate) throw new Error("Please select document expiry date");
-                formData.append("expiryDate", expiryDate);
-            }
-            formData.append("document", file);
+            if (needsExpiry && !expiryDate) throw new Error("Please select document expiry date");
 
-            const result = await apiRequest("/drivers/me/documents", {
-                method: "POST",
-                token,
-                body: formData,
-            });
-            const uploadedType = result.document?.documentType || type;
+            const document = await uploadDriverDocument(
+                token, type, file, needsExpiry ? expiryDate : ""
+            );
+            const uploadedType = document?.documentType || type;
             const nextSent = Array.from(new Set([...sentDocs, uploadedType]));
             setSentDocs(nextSent);
             writeSet(docsKey, nextSent);

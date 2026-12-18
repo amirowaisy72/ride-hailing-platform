@@ -21,6 +21,13 @@ const refreshTokenSchema = new mongoose.Schema(
             type: Date,
             default: null,
         },
+        // Set when this token was exchanged for a new one (and not when
+        // it was revoked by logout or theft). Opens the short retry
+        // window in tokenController.refresh.
+        rotatedAt: {
+            type: Date,
+            default: null,
+        },
         familyId: {
             type: String,
             index: true,

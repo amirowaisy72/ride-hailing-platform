@@ -1,9 +1,9 @@
 
+const mongoose = require("mongoose");
 const Ride = require("../models/Ride");
 const { publishEvent } = require("../services/socketService");
-const { sendPushToUser } = require("../services/pushService");
-const { findDriversWithExpandedRadius } = require("../services/driverMatchingService");
-const { isLocationSupported } = require("../services/serviceAreaService");
+const { startDispatch } = require("../services/rideDispatchService");
+const { isLocationSupported, isPickupSupported } = require("../services/serviceAreaService");
 const { getRoute } = require("../integrations/maps/mapService");
 const { calculateSuggestedFare, fareBandFor, isFareWithinBand } = require("../services/fareService");
 const { isNewClient } = require("../utils/clientVersion");
@@ -89,9 +89,17 @@ const createRide = async (req, res) => {
         }
 
         const [pickupArea, destinationArea] = await Promise.all([
-            isLocationSupported(pickup.latitude, pickup.longitude),
+            isPickupSupported(pickup.latitude, pickup.longitude),
             isLocationSupported(destination.latitude, destination.longitude),
         ]);
+
+        if (!pickupArea.supported && pickupArea.focusCities?.length) {
+            return res.status(400).json({
+                success: false,
+                code: "OUTSIDE_LAUNCH_CITY",
+                message: `Safar abhi ${pickupArea.focusCities.join(" aur ")} mein chal rahi hai. Pickup wahan ka chunein.`,
+            });
+        }
 
         if (!pickupArea.supported || !destinationArea.supported) {
             return res.status(400).json({
@@ -218,41 +226,10 @@ const createRide = async (req, res) => {
         const { notifyAdminsOfNewRide } = require("../services/adminRideAlertService");
         void notifyAdminsOfNewRide(ride);
 
-        // Notify nearby approved, online and available drivers.
-        try {
-            const { drivers } = await findDriversWithExpandedRadius(
-                pickup.longitude,
-                pickup.latitude,
-                vehicleType
-            );
-
-            for (const driver of drivers) {
-                void sendPushToUser(
-                    driver.userId,
-                    "New Ride Request",
-                    "A passenger is requesting a ride nearby.",
-                    { type: "RIDE_REQUEST", rideId: String(ride._id) }
-                );
-
-                publishEvent(
-                    "ride:created",
-                    `driver:${driver.userId.toString()}`,
-                    {
-                        rideId: ride._id.toString(),
-                        pickup,
-                        destination: tripType === "ROUND_TRIP" ? pickup : destination,
-                        stops: tripType === "ROUND_TRIP"
-                            ? [...stops, { ...destination, name: "Outbound Destination" }]
-                            : stops,
-                        requestedPrice: ride.requestedPrice,
-                        vehicleType: ride.vehicleType,
-                        tripType: ride.tripType,
-                    }
-                );
-            }
-        } catch (error) {
-            console.error("Nearby driver notification failed:", error.message);
-        }
+        // Announce the ride to every suitable driver, online or not
+        // (services/rideDispatchService.js). Fire-and-forget: it never
+        // throws and must not delay this response.
+        void startDispatch(ride._id, { tellPassenger: true });
 
         publishEvent(
             "ride:created",
@@ -298,6 +275,104 @@ const createRide = async (req, res) => {
     }
 };
 
+// PATCH /rides/:rideId/fare - raise the offered fare on a ride that is
+// still looking for a driver, instead of cancelling and booking again.
+// Raising restarts the announcement so drivers hear about the new fare.
+const MIN_FARE_RAISE_INTERVAL_MS = 20 * 1000;
+
+const raiseFare = async (req, res) => {
+    try {
+        const { rideId } = req.params;
+        const { requestedPrice } = req.body || {};
+
+        if (
+            !mongoose.isValidObjectId(rideId) ||
+            !Number.isSafeInteger(requestedPrice) ||
+            requestedPrice <= 0
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid ride or fare",
+            });
+        }
+
+        const ride = await Ride.findOne({
+            _id: rideId,
+            passengerId: req.user._id,
+            status: { $in: ["REQUESTED", "SEARCHING", "BIDDING"] },
+            driverId: null,
+        });
+
+        if (!ride) {
+            return res.status(409).json({
+                success: false,
+                message: "This ride is no longer looking for a driver",
+            });
+        }
+
+        if (requestedPrice <= ride.requestedPrice) {
+            return res.status(400).json({
+                success: false,
+                message: `New fare must be more than PKR ${ride.requestedPrice}`,
+            });
+        }
+
+        const fareBand = await fareBandFor(ride.vehicleType, ride.distance);
+        if (requestedPrice > fareBand.maxFare) {
+            return res.status(400).json({
+                success: false,
+                code: "FARE_OUT_OF_BAND",
+                message: `The most you can offer for this ride is PKR ${fareBand.maxFare}.`,
+                maxFare: fareBand.maxFare,
+            });
+        }
+
+        const now = new Date();
+        const updated = await Ride.findOneAndUpdate(
+            {
+                _id: ride._id,
+                requestedPrice: ride.requestedPrice,
+                status: { $in: ["REQUESTED", "SEARCHING", "BIDDING"] },
+                driverId: null,
+                $or: [
+                    { fareRaisedAt: null },
+                    {
+                        fareRaisedAt: {
+                            $lte: new Date(now.getTime() - MIN_FARE_RAISE_INTERVAL_MS),
+                        },
+                    },
+                ],
+            },
+            {
+                $set: {
+                    requestedPrice,
+                    fareRaisedAt: now,
+                    searchStartedAt: now,
+                    dispatchCount: 0,
+                },
+            },
+            { returnDocument: "after" }
+        );
+
+        if (!updated) {
+            return res.status(429).json({
+                success: false,
+                message: "Please wait a few seconds before raising the fare again.",
+            });
+        }
+
+        void startDispatch(updated._id);
+
+        return res.json({ success: true, ride: updated });
+    } catch (error) {
+        console.error("Raise fare error:", error.message);
+        return res.status(500).json({
+            success: false,
+            message: "Failed to raise the fare",
+        });
+    }
+};
+
 const getActiveRide = async (req, res) => {
     try {
         const ride = await Ride.findOne({
@@ -320,4 +395,4 @@ const getActiveRide = async (req, res) => {
     }
 };
 
-module.exports = { createRide, getActiveRide };
+module.exports = { createRide, getActiveRide, raiseFare };

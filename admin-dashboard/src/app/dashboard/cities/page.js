@@ -678,6 +678,36 @@ export default function CitiesPage() {
         }
     }
 
+    // Launch city switch: while any active area has it on, rides can only
+    // start inside those areas (they may still end in any active area).
+    async function toggleFocus(area) {
+        if (busy) return;
+
+        setBusy(true);
+        setError("");
+        setMessage("");
+
+        try {
+            await authenticatedAdminRequest(
+                `/admin/service-areas/${area._id}`,
+                {
+                    method: "PATCH",
+                    body: JSON.stringify({ focus: !area.focus }),
+                }
+            );
+            setMessage(
+                area.focus
+                    ? `${area.name} ab launch ilaqa nahi raha.`
+                    : `${area.name} ab launch ilaqa hai. Rides sirf launch ilaqon se shuru hongi.`
+            );
+            await loadAreas();
+        } catch (err) {
+            setError(err.message);
+        } finally {
+            setBusy(false);
+        }
+    }
+
     // Fullscreen boundary view: View opens the chosen area on a
     // full-screen map with its boundary drawn bold — a white halo
     // under a thick coloured outline, plus a translucent fill — and
@@ -1122,10 +1152,20 @@ export default function CitiesPage() {
                                 <p className={`mt-1 text-xs font-bold ${area.active ? "text-emerald-700" : "text-red-600"
                                     }`}>
                                     {area.active ? "ACTIVE" : "INACTIVE"}
+                                    {area.focus ? " · LAUNCH ILAQA" : ""}
                                 </p>
                             </div>
 
-                            <div className="flex gap-2">
+                            <div className="flex flex-wrap gap-2">
+                                <button
+                                    type="button"
+                                    disabled={busy || (!area.active && !area.focus)}
+                                    aria-pressed={Boolean(area.focus)}
+                                    onClick={() => toggleFocus(area)}
+                                    className="rounded-xl border border-emerald-600 px-4 py-2 text-sm font-semibold text-emerald-700 disabled:opacity-50"
+                                >
+                                    {area.focus ? "Launch ilaqe se hatayein" : "Launch ilaqa banayein"}
+                                </button>
                                 <button
                                     type="button"
                                     onClick={() => setFullscreenArea(area)}

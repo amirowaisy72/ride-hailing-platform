@@ -14,6 +14,8 @@ import {
     takeCameraPhoto, useIsNative,
 } from "@/lib/nativePhoto";
 import { useAuth } from "@/context/AuthContext";
+import { apiRequest } from "@/lib/api";
+import { uploadDriverDocument } from "@/components/driver/setup/setupData";
 import MobileBottomNav from "@/components/MobileBottomNav";
 import DriverRegistrationWizard from "@/components/driver/DriverRegistrationWizard";
 
@@ -41,9 +43,6 @@ const DOCUMENTS = [
         hint: "Required — photograph your whole vehicle so the number plate is clearly readable in the photo. A photo where the plate cannot be read will be rejected.",
     },
 ];
-
-const API_URL =
-    process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api/v1";
 
 export default function DriverDocumentsPage() {
     // DRIVER + PASSENGER: a PENDING driver is still in PASSENGER mode
@@ -98,12 +97,7 @@ function DocumentUploadScreen() {
         if (!token) return;
         (async () => {
             try {
-                const response = await fetch(
-                    `${API_URL}/drivers/me/documents`,
-                    { headers: { Authorization: `Bearer ${token}` } }
-                );
-                const result = await response.json();
-                if (!response.ok || !result.success) return;
+                const result = await apiRequest("/drivers/me/documents", { token });
                 const byType = {};
                 for (const doc of result.documents || []) {
                     if (!byType[doc.documentType]) {
@@ -123,11 +117,6 @@ function DocumentUploadScreen() {
 
         if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
             setError("Only JPG, PNG and WebP images are supported.");
-            return;
-        }
-
-        if (file.size > 10 * 1024 * 1024) {
-            setError("Maximum file size is 10 MB.");
             return;
         }
 
@@ -217,41 +206,16 @@ function DocumentUploadScreen() {
         setMessage("");
 
         try {
-            const formData = new FormData();
-            formData.append("documentType", type);
-
-            if (["DRIVING_LICENSE"].includes(type)) {
-                const expiryDate = expiryDates[type];
-
-                if (!expiryDate) {
-                    throw new Error("Please select document expiry date");
-                }
-
-                formData.append("expiryDate", expiryDate);
+            const needsExpiry = type === "DRIVING_LICENSE";
+            if (needsExpiry && !expiryDates[type]) {
+                throw new Error("Please select document expiry date");
             }
 
-            formData.append("document", file);
-            const response = await fetch(
-                `${API_URL}/drivers/me/documents`,
-                {
-                    method: "POST",
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                    },
-                    body: formData,
-                }
+            const document = await uploadDriverDocument(
+                token, type, file, needsExpiry ? expiryDates[type] : ""
             );
 
-            const result = await response.json();
-
-            if (!response.ok || !result.success) {
-                throw new Error(result.message || "Document upload failed");
-            }
-
-            setUploaded((previous) => ({
-                ...previous,
-                [type]: result.document,
-            }));
+            setUploaded((previous) => ({ ...previous, [type]: document }));
 
             setFiles((previous) => ({
                 ...previous,

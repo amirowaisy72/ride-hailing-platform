@@ -11,7 +11,7 @@ const {
 
 const router = express.Router();
 
-const { isLocationSupported } = require("../services/serviceAreaService");
+const { isPickupSupported } = require("../services/serviceAreaService");
 
 router.get("/check", protect, async (req, res) => {
     try {
@@ -29,7 +29,7 @@ router.get("/check", protect, async (req, res) => {
             });
         }
 
-        const result = await isLocationSupported(
+        const result = await isPickupSupported(
             latitude,
             longitude
         );
@@ -39,6 +39,7 @@ router.get("/check", protect, async (req, res) => {
             supported: result.supported,
             city: result.serviceArea?.city || null,
             areaName: result.serviceArea?.name || null,
+            focusCities: result.focusCities || [],
         });
     } catch {
         return res.status(400).json({

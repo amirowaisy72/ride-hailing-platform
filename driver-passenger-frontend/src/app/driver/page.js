@@ -33,6 +33,7 @@ import { useAuth } from "@/context/AuthContext";
 import { BRAND } from "@/config/brand";
 import { apiRequest } from "@/lib/api";
 import { submitDriverOffer } from "@/lib/driverRideService";
+import BatteryTip from "@/components/driver/BatteryTip";
 import { getMyVehicles, selectVehicle, updateOnlineStatus, updateDriverLocation } from "@/lib/vehicleService";
 import { getMyServices } from "@/lib/driverServicesService";
 import { SERVICE_META, STATUS_META, humanizeReason } from "@/components/driver/ServiceMeta";
@@ -128,6 +129,8 @@ function DriverDashboard() {
     const [selectedVehicle, setSelectedVehicle] = useState("");
     const [savedVehicle, setSavedVehicle] = useState("");
     const [isOnline, setIsOnline] = useState(false);
+    // Keeps background GPS alive for 30 days; null on older servers.
+    const [locationToken, setLocationToken] = useState(null);
     const [isAvailable, setIsAvailable] = useState(false);
     const [location, setLocation] = useState(null);
     const [locateRequest, setLocateRequest] = useState(0);
@@ -348,6 +351,7 @@ function DriverDashboard() {
                 if (cancelled) return;
                 const driver = status.driver;
                 setDriverProfile(driver || null);
+                setLocationToken(status.locationToken || null);
                 setIsOnline(Boolean(driver?.isOnline));
                 setIsAvailable(Boolean(driver?.isAvailable));
                 setSelectedVehicle(driver?.currentVehicleId || "");
@@ -617,13 +621,13 @@ function DriverDashboard() {
         if (!token) return;
 
         const syncGPS = isOnline
-            ? startDriverBackgroundGPS(token)
+            ? startDriverBackgroundGPS(locationToken || token)
             : stopDriverBackgroundGPS();
 
         void syncGPS.catch((error) => {
             console.error("Background GPS:", error.message);
         });
-    }, [isOnline, token]);
+    }, [isOnline, token, locationToken]);
 
     // GPS tracking: map shows any fix; backend only receives fixes within 100 m accuracy.
     useEffect(() => {
@@ -742,6 +746,7 @@ function DriverDashboard() {
                     throw error;
                 }
             }
+            setLocationToken(data.locationToken || null);
             setIsOnline(Boolean(data.isOnline));
             setIsAvailable(Boolean(data.isAvailable));
             setOnlineBlock(null);
@@ -951,6 +956,7 @@ function DriverDashboard() {
     );
     const requestsView = (
         <div className="space-y-3">
+            {isOnline && requests.length === 0 && <BatteryTip />}
             {parcelRequests.length > 0 && (
                 <div className="grid grid-cols-2 gap-2 rounded-xl bg-pd-surface-2 p-1">
                     <button type="button" onClick={() => setRequestType("rides")}

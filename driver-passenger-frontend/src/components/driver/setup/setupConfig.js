@@ -1,41 +1,54 @@
-// Shared constants for the guided driver setup. The document list and
-// expiry rules mirror what the backend already requires for motor
-// services (CNIC front/back, driving license, vehicle registration).
-// Two To-Do items land here: (8) a vehicle photo with the number plate
-// clearly readable is a required wizard step, and (12) vehicle
-// registration has NO expiry date — only the driving license does.
-// NOTE for (12): the backend upload endpoint must match —
-// driverDocumentController.js still lists VEHICLE_REGISTRATION in
-// requiresExpiry, so remove it there or a no-expiry registration
-// upload gets a 400.
+// Shared constants for the guided driver setup. The documents and the
+// expiry rule mirror what the backend requires: only the driving license
+// has an expiry date. Text is [English, Urdu]; see useSay().
 
 export const SETUP_DOCS = [
-    { type: "CNIC_FRONT", title: "CNIC Front", hint: "The front of your ID card", icon: "IdCard", needsExpiry: false },
-    { type: "CNIC_BACK", title: "CNIC Back", hint: "The back of your ID card", icon: "IdCard", needsExpiry: false },
-    { type: "DRIVING_LICENSE", title: "Driving License", hint: "Your valid driving license", icon: "Car", needsExpiry: true },
-    { type: "VEHICLE_REGISTRATION", title: "Vehicle Registration", hint: "Your vehicle registration book or card", icon: "FileText", needsExpiry: false },
-    { type: "VEHICLE_PHOTO", title: "Vehicle Photo", hint: "A clear photo of your vehicle with the number plate clearly readable", icon: "Car", needsExpiry: false },
+    {
+        type: "CNIC_FRONT", icon: "IdCard", needsExpiry: false,
+        title: ["CNIC front", "شناختی کارڈ (سامنے)"],
+        hint: ["The side with your photo. All four corners must show.", "تصویر والی طرف۔ چاروں کونے نظر آنے چاہئیں۔"],
+    },
+    {
+        type: "CNIC_BACK", icon: "IdCard", needsExpiry: false,
+        title: ["CNIC back", "شناختی کارڈ (پیچھے)"],
+        hint: ["The other side of the same card.", "اسی کارڈ کی دوسری طرف۔"],
+    },
+    {
+        type: "DRIVING_LICENSE", icon: "Car", needsExpiry: true,
+        title: ["Driving license", "ڈرائیونگ لائسنس"],
+        hint: ["The front of your license. The name and number must be readable.", "لائسنس کا سامنے والا حصہ۔ نام اور نمبر صاف پڑھے جائیں۔"],
+    },
+    {
+        type: "VEHICLE_REGISTRATION", icon: "FileText", needsExpiry: false,
+        title: ["Vehicle registration", "گاڑی کی رجسٹریشن"],
+        hint: ["The registration book or smart card of your vehicle.", "گاڑی کی کاپی یا سمارٹ کارڈ۔"],
+    },
+    {
+        type: "VEHICLE_PHOTO", icon: "Car", needsExpiry: false,
+        title: ["Photo of your vehicle", "گاڑی کی تصویر"],
+        hint: ["The whole vehicle, with the number plate readable.", "پوری گاڑی، نمبر پلیٹ صاف نظر آئے۔"],
+    },
 ];
 
 export const SETUP_STEPS = [
-    { id: "documents", label: "Documents", title: "Upload your documents" },
-    { id: "vehicle", label: "Vehicle", title: "Add your vehicle" },
-    { id: "review", label: "Review", title: "Review and submit" },
-    { id: "approval", label: "Approval", title: "We are checking" },
+    { id: "documents", label: ["Documents", "دستاویزات"] },
+    { id: "vehicle", label: ["Vehicle", "گاڑی"] },
+    { id: "review", label: ["Review", "جائزہ"] },
+    { id: "approval", label: ["Approval", "منظوری"] },
 ];
 
 export const DOC_STATUS_TEXT = {
-    NONE: "Not uploaded yet",
-    UPLOADED: "Uploaded — being checked",
-    APPROVED: "Approved",
-    REJECTED: "Not accepted — upload again",
+    NONE: ["Not sent yet", "ابھی نہیں بھیجا"],
+    UPLOADED: ["Sent", "بھیج دیا"],
+    APPROVED: ["Approved", "منظور"],
+    REJECTED: ["Not accepted, send a new photo", "قبول نہیں ہوا، نئی تصویر بھیجیں"],
 };
 
 export const VEHICLE_CHOICES = [
-    { id: "BIKE", label: "Motorcycle", sub: "Bike", sprite: "/vehicles/bike-top.png" },
-    { id: "RICKSHAW", label: "Rickshaw", sub: "Auto rickshaw", sprite: "/vehicles/rickshaw-top.png" },
-    { id: "CAR_NON_AC", label: "Car", sub: "Without AC", sprite: "/vehicles/car-top.png" },
-    { id: "CAR_AC", label: "Car with AC", sub: "Air conditioned", sprite: "/vehicles/car-top.png" },
+    { id: "BIKE", label: ["Motorcycle", "موٹر سائیکل"], sub: ["Bike", "بائیک"], sprite: "/vehicles/bike-top.png" },
+    { id: "RICKSHAW", label: ["Rickshaw", "رکشہ"], sub: ["Auto rickshaw", "آٹو رکشہ"], sprite: "/vehicles/rickshaw-top.png" },
+    { id: "CAR_NON_AC", label: ["Car", "کار"], sub: ["Without AC", "بغیر اے سی"], sprite: "/vehicles/car-top.png" },
+    { id: "CAR_AC", label: ["Car with AC", "اے سی کار"], sub: ["AC works", "اے سی چلتا ہے"], sprite: "/vehicles/car-top.png" },
 ];
 
 export const COLOR_CHOICES = [

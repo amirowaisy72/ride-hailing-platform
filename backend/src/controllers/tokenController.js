@@ -8,6 +8,11 @@ const {
     hashRefreshToken,
 } = require("../services/tokenService");
 
+// On a weak connection the new token can be lost on the way back. The
+// app then retries with the old one, which used to look like theft and
+// signed the user out. Within this window a retry gets a new token.
+const ROTATION_GRACE_MS = 60 * 1000;
+
 const refresh = async (req, res) => {
     const { refreshToken } = req.body || {};
 
@@ -36,11 +41,15 @@ const refresh = async (req, res) => {
                     return { status: "INVALID" };
                 }
 
-                if (oldToken.revokedAt) {
+                const isLostResponseRetry =
+                    oldToken.rotatedAt &&
+                    now - oldToken.rotatedAt <= ROTATION_GRACE_MS;
+
+                if (oldToken.revokedAt && !isLostResponseRetry) {
                     if (oldToken.familyId) {
                         await RefreshToken.updateMany(
                             { familyId: oldToken.familyId },
-                            { $set: { revokedAt: now } },
+                            { $set: { revokedAt: now, rotatedAt: null } },
                             { session }
                         );
                     }
@@ -64,18 +73,20 @@ const refresh = async (req, res) => {
                     return { status: "UNAUTHORIZED" };
                 }
 
-                const updated = await RefreshToken.updateOne(
-                    {
-                        _id: oldToken._id,
-                        revokedAt: null,
-                        expiresAt: { $gt: now },
-                    },
-                    { $set: { revokedAt: now } },
-                    { session }
-                );
+                if (!isLostResponseRetry) {
+                    const updated = await RefreshToken.updateOne(
+                        {
+                            _id: oldToken._id,
+                            revokedAt: null,
+                            expiresAt: { $gt: now },
+                        },
+                        { $set: { revokedAt: now, rotatedAt: now } },
+                        { session }
+                    );
 
-                if (updated.modifiedCount !== 1) {
-                    throw new Error("Concurrent token rotation");
+                    if (updated.modifiedCount !== 1) {
+                        throw new Error("Concurrent token rotation");
+                    }
                 }
 
 
@@ -141,10 +152,19 @@ const logout = async (req, res) => {
             });
         }
 
-        await RefreshToken.updateOne(
+        const token = await RefreshToken.findOneAndUpdate(
             { tokenHash: hashRefreshToken(refreshToken) },
-            { $set: { revokedAt: new Date() } }
+            { $set: { revokedAt: new Date(), rotatedAt: null } }
         );
+
+        // Signing out also closes the retry window on the tokens this
+        // one replaced, and any sibling such a retry created.
+        if (token?.familyId) {
+            await RefreshToken.updateMany(
+                { familyId: token.familyId },
+                { $set: { revokedAt: new Date(), rotatedAt: null } }
+            );
+        }
 
         return res.status(200).json({
             success: true,

@@ -2,15 +2,14 @@ const mongoose = require("mongoose");
 const Ride = require("../models/Ride");
 const RideOffer = require("../models/RideOffer");
 const { sendPushToUser } = require("./pushService");
+const { RIDE_EXPIRY_MS, searchStartedBefore } = require("./rideTiming");
 const { recordMissedRide } = require("./missedRideRetryService");
 
 // Rides with no driver selected that stay in REQUESTED / SEARCHING /
 // BIDDING longer than this are abandoned (passenger closed the app
 // without cancelling, or simply never picked a driver). The backend
 // cannot see a closed passenger app directly, so "no driver selected
-// within this window" is the rule. 15 minutes: driver offers themselves
-// expire after 5 minutes, so 15 minutes is three full offer cycles.
-const RIDE_EXPIRY_MS = 15 * 60 * 1000;
+// within this window" is the rule. The window lives in rideTiming.js.
 const CHECK_INTERVAL_MS = 5 * 60 * 1000;
 
 let expiryTimer = null;
@@ -24,7 +23,7 @@ async function expireStaleRides() {
         const stale = await Ride.find({
             status: { $in: ["REQUESTED", "SEARCHING", "BIDDING"] },
             driverId: null,
-            createdAt: { $lt: cutoff },
+            ...searchStartedBefore(cutoff),
         })
             .select("_id passengerId pickup vehicleType driverId")
             .lean();

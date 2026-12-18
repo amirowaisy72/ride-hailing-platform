@@ -1,5 +1,8 @@
 const express = require("express");
-const { protect } = require("../middleware/authMiddleware");
+const {
+    protect,
+    protectDriverLocation,
+} = require("../middleware/authMiddleware");
 const { authorize } = require("../middleware/roleMiddleware");
 const {
     registerDriver,
@@ -107,11 +110,13 @@ router.post(
         });
         next();
     },
-    protect,
+    protectDriverLocation,
     authorize("DRIVER", { allowServiceEligibility: true }),
     (req, res, next) => {
+        // 300 m: indoors and in bazaars the phone falls back to a
+        // network fix. Good enough to keep a waiting driver visible.
         const accuracy = Number(req.body?.accuracy);
-        if (!Number.isFinite(accuracy) || accuracy > 100 || accuracy < 0) {
+        if (!Number.isFinite(accuracy) || accuracy > 300 || accuracy < 0) {
             return res.status(400).json({
                 success: false,
                 message: "Accurate GPS fix required"

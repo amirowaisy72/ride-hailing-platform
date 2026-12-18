@@ -130,6 +130,18 @@ const driverSchema = new mongoose.Schema(
             type: Number,
             default: 0,
         },
+        // The admin's last phone call to this driver, so nobody is called
+        // twice for the same thing.
+        lastCall: {
+            at: { type: Date, default: null },
+            outcome: { type: String, default: null },
+        },
+        // How many "finish your account" reminders were sent
+        // (services/onboardingReminderService.js).
+        onboardingRemindersSent: {
+            type: Number,
+            default: 0,
+        },
         currentVehicleId: {
             type: mongoose.Schema.Types.ObjectId,
             ref: "Vehicle",

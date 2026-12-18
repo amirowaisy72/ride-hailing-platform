@@ -154,6 +154,12 @@ const rideSchema = new mongoose.Schema(
         completedAt: Date,
         cancelledAt: Date,
         cancellationReason: String,
+        // Dispatch (services/rideDispatchService.js). Optional: rides
+        // from before these fields are simply never re-announced.
+        searchStartedAt: { type: Date, default: null },
+        dispatchCount: { type: Number, default: 0 },
+        lastDispatchedAt: { type: Date, default: null },
+        fareRaisedAt: { type: Date, default: null },
         // Safety — live trip sharing (To-Do #5, Phase 1, item c).
         // ADDITIVE optional: a 24-hour token for the public share link.
         // Old clients never read or write these fields.

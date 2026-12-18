@@ -1,5 +1,6 @@
 const Driver = require("../models/Driver");
 const DriverDocument = require("../models/DriverDocument");
+const { getClientVersionCode } = require("../utils/clientVersion");
 const { uploadToCloudinary } = require("../integrations/cloudinary/uploadService");
 
 const uploadDocument = async (req, res) => {
@@ -120,6 +121,56 @@ const uploadDocument = async (req, res) => {
     }
 };
 
+// App versions 1.0.8 to 1.0.10 (codes 10-12) hide the whole driver
+// section from an APPROVED driver until a vehicle photo and a profile
+// photo exist, so most approved drivers could not go online at all. The
+// photos are now a reminder, never a block (Amir, 19 Dec 2026). Newer
+// apps handle that themselves; for these three versions, report a missing
+// photo as "pending" so the screen lets the driver through. Nothing is
+// stored, and the documents page (which sends no version header) and the
+// admin dashboard still see the photo as missing.
+const PHOTO_TYPES = ["VEHICLE_PHOTO", "PROFILE_PHOTO"];
+const PHOTO_BLOCKING_VERSIONS = [10, 12];
+
+function withoutPhotoBlock(req, driver, documents) {
+    const version = getClientVersionCode(req);
+    const [from, to] = PHOTO_BLOCKING_VERSIONS;
+
+    if (
+        driver.verificationStatus !== "APPROVED" ||
+        version === null ||
+        version < from ||
+        version > to
+    ) {
+        return documents;
+    }
+
+    const now = new Date();
+    const usable = documents.filter(
+        (doc) =>
+            !PHOTO_TYPES.includes(doc.documentType) ||
+            doc.verificationStatus !== "REJECTED"
+    );
+    const present = new Set(usable.map((doc) => doc.documentType));
+
+    return [
+        ...usable,
+        ...PHOTO_TYPES.filter((type) => !present.has(type)).map(
+            (documentType) => ({
+                _id: `missing-${documentType}`,
+                documentType,
+                verificationStatus: "PENDING",
+                rejectionReason: null,
+                expiryDate: null,
+                imageUrl: null,
+                createdAt: now,
+                updatedAt: now,
+                placeholder: true,
+            })
+        ),
+    ];
+}
+
 // Driver-facing list of the driver's own uploaded documents — the
 // server source of truth the setup screen was missing. Until now the
 // app only knew a pending upload from this device's storage, so on a
@@ -146,7 +197,7 @@ const getMyDocuments = async (req, res) => {
 
         return res.json({
             success: true,
-            documents,
+            documents: withoutPhotoBlock(req, driver, documents),
         });
     } catch (error) {
         console.error("Driver documents error:", error.message);

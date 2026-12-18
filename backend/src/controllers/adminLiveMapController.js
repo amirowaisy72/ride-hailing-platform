@@ -118,6 +118,12 @@ async function getLiveMapUsers(req, res) {
                 longitude,
                 isAvailable: driver.isAvailable === true,
                 lastLocationUpdate: driver.lastLocationUpdate || null,
+                gpsFresh: Boolean(
+                    driver.lastLocationUpdate &&
+                        Date.now() -
+                            new Date(driver.lastLocationUpdate).getTime() <=
+                            2 * 60 * 1000
+                ),
             };
         });
 
@@ -192,6 +198,8 @@ async function getLiveMapUsers(req, res) {
             success: true,
             counts: {
                 driversOnline: driverUsers.length,
+                driversReady: driverUsers.filter((driver) => driver.gpsFresh)
+                    .length,
                 passengersOnline: passengerById.size,
                 totalOnline: driverUsers.length + passengerById.size,
             },

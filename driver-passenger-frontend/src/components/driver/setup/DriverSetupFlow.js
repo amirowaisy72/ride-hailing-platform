@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
     ArrowLeft, BadgeCheck, Camera, Car, Check, FileText, Hourglass, IdCard,
-    Loader2, RefreshCw, TriangleAlert, Upload,
+    Images, Loader2, RefreshCw, TriangleAlert, Upload,
 } from "lucide-react";
 import {
     consumeRestoredPhotos, isPickerCancelled, pickGalleryPhotos,
@@ -11,6 +11,8 @@ import {
 } from "@/lib/nativePhoto";
 import { BRAND } from "@/config/brand";
 import DriverHelp from "@/components/driver/DriverHelp";
+import LanguageToggle from "@/components/i18n/LanguageToggle";
+import { useSay } from "@/components/i18n/useSay";
 import {
     COLOR_CHOICES, DOC_STATUS_TEXT, EMPTY_VEHICLE_FORM, SETUP_DOCS, SETUP_STEPS,
     VEHICLE_CHOICES, validateVehicleForm,
@@ -71,7 +73,10 @@ export default function DriverSetupFlow({
                     <img src="/safar-icon.png" alt="" className="h-8 w-8 rounded-lg object-cover shadow-pd" />
                     <span className="text-base font-bold tracking-tight">{BRAND.name}</span>
                 </div>
-                <DriverHelp />
+                <span className="flex items-center gap-2">
+                    <LanguageToggle />
+                    <DriverHelp />
+                </span>
             </header>
 
             <Stepper step={step} autoStep={autoStep} onPick={setPicked} waiting={waiting} needsFix={needsFix} />
@@ -130,10 +135,11 @@ export default function DriverSetupFlow({
 }
 
 function Stepper({ step, autoStep, onPick, waiting, needsFix }) {
+    const say = useSay();
     return (
         <nav aria-label="Setup progress" className="mx-auto w-full max-w-md px-5 pb-2 pt-6">
-            <p className="mb-3 text-sm font-bold uppercase tracking-wider text-pd-accent-text">
-                Step {step + 1} of {SETUP_STEPS.length}
+            <p className="mb-3 text-sm font-bold text-pd-accent-text">
+                {say(`Step ${step + 1} of ${SETUP_STEPS.length}`, `مرحلہ ${step + 1} / ${SETUP_STEPS.length}`)}
             </p>
             <ol className="flex items-start">
                 {SETUP_STEPS.map((item, index) => {
@@ -149,7 +155,7 @@ function Stepper({ step, autoStep, onPick, waiting, needsFix }) {
                                     disabled={!clickable}
                                     onClick={() => onPick(index)}
                                     aria-current={current ? "step" : undefined}
-                                    aria-label={`${item.label}${done ? ", done" : current ? ", current step" : ""}`}
+                                    aria-label={`${say(...item.label)}${done ? ", done" : current ? ", current step" : ""}`}
                                     className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 text-sm font-extrabold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-pd-accent ${
                                         done
                                             ? "border-pd-accent bg-pd-accent text-pd-accent-ink"
@@ -168,7 +174,7 @@ function Stepper({ step, autoStep, onPick, waiting, needsFix }) {
                                 )}
                             </div>
                             <span className={`mt-1.5 text-xs font-bold ${current ? "text-pd-text" : "text-pd-muted"}`}>
-                                {item.label}
+                                {say(...item.label)}
                             </span>
                         </li>
                     );
@@ -198,22 +204,45 @@ function ErrorNote({ message }) {
 }
 
 function DocumentsStep({ docs, doneCount, welcome, uploadingDoc, error, onUploadDoc, onContinue, canContinue, allowReplace, rejectionReason }) {
+    const say = useSay();
+    // One document is open at a time: the one the driver tapped, or the
+    // first that still needs a photo.
+    const [opened, setOpened] = useState(null);
+    const needsPhoto = (type) => !ready(docs[type]);
+    const nextDoc = SETUP_DOCS.find((doc) => needsPhoto(doc.type))?.type || null;
+    const openType = opened && (needsPhoto(opened) || allowReplace) ? opened : nextDoc;
+
+    function upload(...args) {
+        setOpened(null);
+        return onUploadDoc?.(...args);
+    }
+
     return (
         <>
             <StepHeading
-                title={allowReplace ? "Update your documents" : welcome ? "Welcome to Safar" : "Upload your documents"}
-                text={
+                title={
                     allowReplace
-                        ? "Replace the documents that need changes, then continue."
+                        ? say("Send new photos", "نئی تصویریں بھیجیں")
                         : welcome
-                            ? "Your account is ready. Let us set it up in a few easy steps. First, upload 5 documents."
-                            : `${doneCount} of ${SETUP_DOCS.length} uploaded. Take a clear photo of each one.`
+                            ? say("Let us set up your account", "آئیں آپ کا اکاؤنٹ بنائیں")
+                            : say("Your documents", "آپ کی دستاویزات")
+                }
+                text={
+                    welcome
+                        ? say(
+                            `${SETUP_DOCS.length} photos, about 3 minutes. You can stop any time, what you sent stays saved.`,
+                            `${SETUP_DOCS.length} تصویریں، تقریباً 3 منٹ۔ کسی بھی وقت رک سکتے ہیں، بھیجی ہوئی تصویریں محفوظ رہیں گی۔`
+                        )
+                        : say(
+                            `${doneCount} of ${SETUP_DOCS.length} sent.`,
+                            `${SETUP_DOCS.length} میں سے ${doneCount} بھیج دیں۔`
+                        )
                 }
             />
             <ErrorNote message={error} />
             {allowReplace && rejectionReason && (
                 <p className="mb-4 rounded-2xl border border-pd-danger bg-pd-danger-soft px-4 py-3 text-base font-semibold text-pd-danger">
-                    Reason from Safar: {rejectionReason}
+                    {say("Reason:", "وجہ:")} {rejectionReason}
                 </p>
             )}
             <ul className="flex flex-col gap-3">
@@ -222,21 +251,22 @@ function DocumentsStep({ docs, doneCount, welcome, uploadingDoc, error, onUpload
                         key={doc.type}
                         doc={doc}
                         status={docs[doc.type] || "NONE"}
+                        open={openType === doc.type}
+                        onOpen={() => setOpened(doc.type)}
                         busy={uploadingDoc === doc.type}
                         locked={Boolean(uploadingDoc) && uploadingDoc !== doc.type}
                         allowReplace={allowReplace && docs[doc.type] !== "APPROVED"}
-                        onUpload={onUploadDoc}
+                        onUpload={upload}
                     />
                 ))}
             </ul>
-            <div className="mt-auto pt-6">
-                <button type="button" className={primaryButton} disabled={!canContinue} onClick={onContinue}>
-                    Continue
-                </button>
-                {!canContinue && (
-                    <p className="mt-3 text-center text-base text-pd-muted">Upload all 5 documents to continue.</p>
-                )}
-            </div>
+            {canContinue && (
+                <div className="mt-auto pt-6">
+                    <button type="button" className={primaryButton} onClick={onContinue}>
+                        {say("Continue", "آگے بڑھیں")}
+                    </button>
+                </div>
+            )}
         </>
     );
 }
@@ -250,29 +280,57 @@ function tomorrowDateInputValue() {
     return `${year}-${month}-${day}`;
 }
 
-function DocRow({ doc, status, busy, locked, allowReplace, onUpload }) {
+const expiryKey = (type) => `safar-setup-expiry-${type}`;
+
+function readExpiry(type) {
+    try {
+        const value = window.localStorage.getItem(expiryKey(type)) || "";
+        return value >= tomorrowDateInputValue() ? value : "";
+    } catch {
+        return "";
+    }
+}
+
+function DocRow({ doc, status, open, onOpen, busy, locked, allowReplace, onUpload }) {
+    const say = useSay();
     const inputRef = useRef(null);
+    const dateRef = useRef(null);
     const [expiry, setExpiry] = useState("");
+    const [dateMissing, setDateMissing] = useState(false);
     const [picking, setPicking] = useState(false);
     const native = useIsNative();
     const restoreCheckedRef = useRef(false);
     const Icon = DOC_ICONS[doc.icon] || FileText;
     const isReady = ready(status);
-    const needsDate = doc.needsExpiry && (!isReady || allowReplace);
     const rejected = status === "REJECTED";
+    const canSend = !isReady || allowReplace;
+    const disabled = busy || locked || picking;
+    const title = say(...doc.title);
 
-    const tone = status === "APPROVED"
-        ? "text-pd-success"
-        : status === "UPLOADED"
-            ? "text-pd-accent-text"
-            : rejected
-                ? "text-pd-danger"
-                : "text-pd-muted";
+    // Kept on the phone: if Android restarts the app while the camera is
+    // open, the recovered license photo still needs its date.
+    useEffect(() => {
+        if (doc.needsExpiry) setExpiry(readExpiry(doc.type));
+    }, [doc.needsExpiry, doc.type]);
+
+    function changeExpiry(value) {
+        setExpiry(value);
+        setDateMissing(false);
+        try {
+            window.localStorage.setItem(expiryKey(doc.type), value);
+        } catch {
+            // Only the restart recovery is lost.
+        }
+    }
+
+    function send(file) {
+        if (file) onUpload?.(doc.type, file, doc.needsExpiry ? expiry || readExpiry(doc.type) : "");
+    }
 
     function handleFile(event) {
         const file = event.target.files?.[0];
         event.target.value = "";
-        if (file) onUpload?.(doc.type, file, doc.needsExpiry ? expiry : "");
+        send(file);
     }
 
     // If the app was killed while the picker/camera was open, the photo
@@ -283,35 +341,36 @@ function DocRow({ doc, status, busy, locked, allowReplace, onUpload }) {
         restoreCheckedRef.current = true;
         let alive = true;
         (async () => {
-            const files = await consumeRestoredPhotos(
-                "setup",
-                doc.type
-            ).catch(() => null);
-            if (!alive || !files?.length) return;
-            onUpload?.(doc.type, files[0], doc.needsExpiry ? expiry : "");
+            const files = await consumeRestoredPhotos("setup", doc.type).catch(() => null);
+            if (alive && files?.length) send(files[0]);
         })();
         return () => {
             alive = false;
         };
     }, [native]);
 
-    // On the installed app the photo comes from the native Camera
-    // plugin (gallery or camera), which survives the picker activity
-    // restart that used to lose the file. The hidden file input stays
-    // for PDFs and for the web. A failed native pick falls back to it.
-    async function handlePick() {
-        if (busy || locked || picking || (needsDate && !expiry)) return;
+    // On the installed app the photo comes from the native Camera plugin,
+    // which survives the restart that used to lose the file. A failed
+    // native pick, and the web, use the hidden file input.
+    async function pick(source) {
+        if (disabled) return;
+        if (doc.needsExpiry && !expiry) {
+            setDateMissing(true);
+            dateRef.current?.focus();
+            return;
+        }
         if (!native) {
             inputRef.current?.click();
             return;
         }
         setPicking(true);
         try {
-            const [file] = await pickGalleryPhotos({
-                limit: 1,
-                pending: { flow: "setup", key: doc.type },
-            });
-            if (file) onUpload?.(doc.type, file, doc.needsExpiry ? expiry : "");
+            const pending = { flow: "setup", key: doc.type };
+            send(
+                source === "camera"
+                    ? await takeCameraPhoto({ pending })
+                    : (await pickGalleryPhotos({ limit: 1, pending }))[0]
+            );
         } catch (err) {
             if (!isPickerCancelled(err)) inputRef.current?.click();
         } finally {
@@ -319,91 +378,99 @@ function DocRow({ doc, status, busy, locked, allowReplace, onUpload }) {
         }
     }
 
-    async function handleTakePhoto() {
-        if (busy || locked || picking || (needsDate && !expiry)) return;
-        setPicking(true);
-        try {
-            const file = await takeCameraPhoto({
-                pending: { flow: "setup", key: doc.type },
-            });
-            if (file) onUpload?.(doc.type, file, doc.needsExpiry ? expiry : "");
-        } catch (err) {
-            if (!isPickerCancelled(err)) inputRef.current?.click();
-        } finally {
-            setPicking(false);
-        }
-    }
+    const header = (
+        <>
+            <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${isReady ? "bg-pd-accent text-pd-accent-ink" : "bg-pd-accent-soft text-pd-accent-text"}`}>
+                {isReady ? <Check className="h-6 w-6" aria-hidden="true" /> : <Icon className="h-6 w-6" aria-hidden="true" />}
+            </span>
+            <span className="min-w-0 flex-1 text-start">
+                <span className="block text-lg font-extrabold leading-tight">{title}</span>
+                <span className={`block text-sm font-semibold ${rejected ? "text-pd-danger" : isReady ? "text-pd-success" : "text-pd-muted"}`}>
+                    {busy ? say("Sending…", "بھیج رہے ہیں…") : say(...(DOC_STATUS_TEXT[status] || DOC_STATUS_TEXT.NONE))}
+                </span>
+            </span>
+        </>
+    );
 
     return (
-        <li className={`rounded-3xl border bg-pd-surface p-4 shadow-pd ${isReady ? "border-pd-accent/50" : rejected ? "border-pd-danger" : "border-pd-line"}`}>
-            <div className="flex items-center gap-3">
-                <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${isReady ? "bg-pd-accent text-pd-accent-ink" : "bg-pd-accent-soft text-pd-accent-text"}`}>
-                    {isReady ? <Check className="h-6 w-6" aria-hidden="true" /> : <Icon className="h-6 w-6" aria-hidden="true" />}
-                </span>
-                <div className="min-w-0 flex-1">
-                    <p className="text-lg font-extrabold leading-tight">{doc.title}</p>
-                    <p className={`text-sm font-semibold ${tone}`}>{DOC_STATUS_TEXT[status] || DOC_STATUS_TEXT.NONE}</p>
-                </div>
-            </div>
-
-            {needsDate && (
-                <div className="mt-3">
-                    <label htmlFor={`expiry-${doc.type}`} className="mb-1.5 block text-sm font-bold text-pd-muted">
-                        Expiry date on the document
-                    </label>
-                    <input
-                        id={`expiry-${doc.type}`}
-                        type="date"
-                        value={expiry}
-                        min={tomorrowDateInputValue()}
-                        onChange={(event) => setExpiry(event.target.value)}
-                        className={inputClass}
-                    />
-                </div>
+        <li className={`rounded-3xl border bg-pd-surface ${rejected ? "border-pd-danger" : open ? "border-pd-accent" : "border-pd-line"}`}>
+            {open || !canSend ? (
+                <div className="flex items-center gap-3 p-4">{header}</div>
+            ) : (
+                <button
+                    type="button"
+                    onClick={onOpen}
+                    disabled={locked}
+                    aria-expanded="false"
+                    className="flex w-full items-center gap-3 rounded-3xl p-4 outline-none focus-visible:ring-2 focus-visible:ring-pd-accent"
+                >
+                    {header}
+                </button>
             )}
 
-            {(!isReady || allowReplace || rejected) && (
-                <>
-                    <input ref={inputRef} type="file" accept="image/*,.pdf" capture={undefined} hidden onChange={handleFile} />
-                    <button
-                        type="button"
-                        disabled={busy || locked || picking || (needsDate && !expiry)}
-                        onClick={() => void handlePick()}
-                        className="mt-3 flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl bg-pd-accent px-5 text-base font-extrabold text-pd-accent-ink outline-none transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-pd-accent focus-visible:ring-offset-2 focus-visible:ring-offset-pd-surface disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                        {busy || picking ? (
-                            <><Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> Uploading…</>
-                        ) : (
-                            <><Camera className="h-5 w-5" aria-hidden="true" /> {needsDate && !expiry ? "Pick the expiry date first" : `${allowReplace && isReady ? "Replace" : "Upload"} ${doc.title}`}</>
-                        )}
-                    </button>
-                    {native && (
-                        <div className="mt-2 flex gap-2">
-                            <button
-                                type="button"
-                                disabled={busy || locked || picking || (needsDate && !expiry)}
-                                onClick={() => void handleTakePhoto()}
-                                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl border border-pd-line bg-pd-surface text-sm font-bold text-pd-accent-text disabled:opacity-50"
-                            >
-                                <Camera className="h-4 w-4" aria-hidden="true" /> Take photo
-                            </button>
-                            <button
-                                type="button"
-                                disabled={busy || locked || picking || (needsDate && !expiry)}
-                                onClick={() => inputRef.current?.click()}
-                                className="flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl border border-pd-line bg-pd-surface text-sm font-bold text-pd-accent-text disabled:opacity-50"
-                            >
-                                <FileText className="h-4 w-4" aria-hidden="true" /> Choose file (PDF)
-                            </button>
+            {open && canSend && (
+                <div className="px-4 pb-4">
+                    <p className="text-base leading-relaxed text-pd-muted">{say(...doc.hint)}</p>
+
+                    {doc.needsExpiry && (
+                        <div className="mt-3">
+                            <label htmlFor={`expiry-${doc.type}`} className="mb-1.5 block text-sm font-bold">
+                                {say("Expiry date written on it", "اس پر لکھی میعاد ختم ہونے کی تاریخ")}
+                            </label>
+                            <input
+                                ref={dateRef}
+                                id={`expiry-${doc.type}`}
+                                type="date"
+                                value={expiry}
+                                min={tomorrowDateInputValue()}
+                                aria-invalid={dateMissing}
+                                aria-describedby={dateMissing ? `expiry-error-${doc.type}` : undefined}
+                                onChange={(event) => changeExpiry(event.target.value)}
+                                className={inputClass}
+                            />
+                            {dateMissing && (
+                                <p id={`expiry-error-${doc.type}`} role="alert" className="mt-1.5 text-sm font-semibold text-pd-danger">
+                                    {say("Choose the date first, then take the photo.", "پہلے تاریخ چنیں، پھر تصویر لیں۔")}
+                                </p>
+                            )}
                         </div>
                     )}
-                </>
+
+                    <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={handleFile} />
+                    <div className="mt-4 flex gap-2">
+                        <button
+                            type="button"
+                            disabled={disabled}
+                            onClick={() => void pick("camera")}
+                            className="flex min-h-14 flex-[2] items-center justify-center gap-2 rounded-2xl bg-pd-accent px-4 text-base font-extrabold text-pd-accent-ink outline-none transition-transform active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-pd-accent focus-visible:ring-offset-2 focus-visible:ring-offset-pd-surface disabled:opacity-50"
+                        >
+                            {busy || picking
+                                ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                                : <Camera className="h-5 w-5" aria-hidden="true" />}
+                            {busy
+                                ? say("Sending…", "بھیج رہے ہیں…")
+                                : native ? say("Take photo", "تصویر لیں") : say("Choose photo", "تصویر چنیں")}
+                        </button>
+                        {native && (
+                            <button
+                                type="button"
+                                disabled={disabled}
+                                onClick={() => void pick("gallery")}
+                                className="flex min-h-14 flex-1 items-center justify-center gap-2 rounded-2xl border border-pd-line-strong px-3 text-base font-bold text-pd-text outline-none focus-visible:ring-2 focus-visible:ring-pd-accent disabled:opacity-50"
+                            >
+                                <Images className="h-5 w-5" aria-hidden="true" />
+                                {say("Gallery", "گیلری")}
+                            </button>
+                        )}
+                    </div>
+                </div>
             )}
         </li>
     );
 }
 
 function VehicleStep({ vehicle, saving, error, onSave, onContinue }) {
+    const say = useSay();
     const [form, setForm] = useState(() => vehicleToForm(vehicle));
     const [part, setPart] = useState(vehicle ? 1 : 0);
     const [editingVehicle, setEditingVehicle] = useState(false);
@@ -419,7 +486,7 @@ function VehicleStep({ vehicle, saving, error, onSave, onContinue }) {
 
     function next() {
         if (!form.vehicleType) {
-            setFormError("Choose what you drive.");
+            setFormError(say("Choose what you drive.", "اپنی گاڑی چنیں۔"));
             return;
         }
         setFormError("");
@@ -444,12 +511,12 @@ function VehicleStep({ vehicle, saving, error, onSave, onContinue }) {
     if (vehicle && !editingVehicle) {
         return (
             <>
-                <StepHeading title="Your vehicle is added" text="Continue to review, or edit the vehicle details." />
+                <StepHeading title={say("Your vehicle is added", "گاڑی شامل ہو گئی")} />
                 <VehicleSummary vehicle={vehicle} />
                 <div className="mt-auto flex flex-col gap-3 pt-6">
-                    <button type="button" className={primaryButton} onClick={onContinue}>Continue</button>
+                    <button type="button" className={primaryButton} onClick={onContinue}>{say("Continue", "آگے بڑھیں")}</button>
                     <button type="button" onClick={editVehicle} className="min-h-12 rounded-2xl border border-pd-line-strong bg-pd-surface text-base font-extrabold text-pd-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pd-accent">
-                        Edit
+                        {say("Change vehicle", "گاڑی بدلیں")}
                     </button>
                 </div>
             </>
@@ -459,7 +526,7 @@ function VehicleStep({ vehicle, saving, error, onSave, onContinue }) {
     if (part === 0) {
         return (
             <>
-                <StepHeading title="What do you drive?" text="Tap your vehicle." />
+                <StepHeading title={say("What do you drive?", "آپ کیا چلاتے ہیں؟")} />
                 <ErrorNote message={formError || error} />
                 <div role="radiogroup" aria-label="Vehicle type" className="grid grid-cols-2 gap-3">
                     {VEHICLE_CHOICES.map((choice) => {
@@ -477,18 +544,18 @@ function VehicleStep({ vehicle, saving, error, onSave, onContinue }) {
                             >
                                 <img src={choice.sprite} alt="" className="h-20 w-auto object-contain" />
                                 <span>
-                                    <span className="block text-lg font-extrabold leading-tight">{choice.label}</span>
-                                    <span className="block text-sm text-pd-muted">{choice.sub}</span>
+                                    <span className="block text-lg font-extrabold leading-tight">{say(...choice.label)}</span>
+                                    <span className="block text-sm text-pd-muted">{say(...choice.sub)}</span>
                                 </span>
                             </button>
                         );
                     })}
                 </div>
                 <div className="mt-auto flex flex-col gap-3 pt-6">
-                    <button type="button" className={primaryButton} onClick={next}>Continue</button>
+                    <button type="button" className={primaryButton} onClick={next}>{say("Continue", "آگے بڑھیں")}</button>
                     {vehicle && editingVehicle && (
                         <button type="button" onClick={() => setEditingVehicle(false)} className="min-h-12 text-base font-bold text-pd-muted">
-                            Cancel editing
+                            {say("Cancel", "رہنے دیں")}
                         </button>
                     )}
                 </div>
@@ -499,24 +566,24 @@ function VehicleStep({ vehicle, saving, error, onSave, onContinue }) {
     return (
         <form onSubmit={save} className="flex flex-1 flex-col">
             <StepHeading
-                title={vehicle && editingVehicle ? "Edit your vehicle" : "Tell us about your vehicle"}
-                text="Only the number plate is a must."
+                title={vehicle && editingVehicle ? say("Change your vehicle", "گاڑی بدلیں") : say("About your vehicle", "گاڑی کی تفصیل")}
+                text={say("Only the number plate is required.", "صرف نمبر پلیٹ لازمی ہے۔")}
             />
             <ErrorNote message={formError || error} />
             {vehicle && editingVehicle && (
                 <p className="mb-4 rounded-2xl border border-pd-line bg-pd-surface px-4 py-3 text-sm leading-relaxed text-pd-muted">
-                    The current vehicle API registers a replacement; it cannot update an existing vehicle. Use a different plate to avoid a duplicate registration.
+                    {say("This adds a new vehicle in place of the old one, so use the new number plate.", "یہ پرانی گاڑی کی جگہ نئی گاڑی شامل کرے گا، اس لیے نئی نمبر پلیٹ لکھیں۔")}
                 </p>
             )}
             <div className="flex flex-col gap-4">
-                <Field id="veh-plate" label="Number plate" value={form.registrationNumber} onChange={(v) => set("registrationNumber", v.toUpperCase())} placeholder="e.g. LEA-1234" autoCapitalize="characters" />
+                <Field id="veh-plate" label={say("Number plate", "نمبر پلیٹ")} value={form.registrationNumber} onChange={(v) => set("registrationNumber", v.toUpperCase())} placeholder="LEA-1234" autoCapitalize="characters" />
                 <div className="grid grid-cols-2 gap-3">
-                    <Field id="veh-make" label="Make" value={form.make} onChange={(v) => set("make", v)} placeholder="Honda" />
-                    <Field id="veh-model" label="Model" value={form.model} onChange={(v) => set("model", v)} placeholder="City" />
+                    <Field id="veh-make" label={say("Company", "کمپنی")} value={form.make} onChange={(v) => set("make", v)} placeholder="Honda" />
+                    <Field id="veh-model" label={say("Model", "ماڈل")} value={form.model} onChange={(v) => set("model", v)} placeholder="City" />
                 </div>
-                <Field id="veh-year" label="Model year" value={form.modelYear} onChange={(v) => set("modelYear", v.replace(/\D/g, "").slice(0, 4))} placeholder="2020" inputMode="numeric" />
+                <Field id="veh-year" label={say("Model year", "ماڈل کا سال")} value={form.modelYear} onChange={(v) => set("modelYear", v.replace(/\D/g, "").slice(0, 4))} placeholder="2020" inputMode="numeric" />
                 <fieldset>
-                    <legend className="mb-2 text-sm font-bold text-pd-muted">Colour</legend>
+                    <legend className="mb-2 text-sm font-bold text-pd-muted">{say("Colour", "رنگ")}</legend>
                     <div className="flex flex-wrap gap-2.5">
                         {COLOR_CHOICES.map((color) => {
                             const selected = form.color === color.name;
@@ -540,15 +607,15 @@ function VehicleStep({ vehicle, saving, error, onSave, onContinue }) {
             </div>
             <div className="mt-auto flex flex-col gap-3 pt-6">
                 <button type="submit" disabled={saving} className={primaryButton}>
-                    {saving ? <><Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> Saving…</> : vehicle && editingVehicle ? "Register replacement vehicle" : "Save vehicle"}
+                    {saving ? <><Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> {say("Saving…", "محفوظ ہو رہا ہے…")}</> : say("Save vehicle", "گاڑی محفوظ کریں")}
                 </button>
                 {vehicle && editingVehicle ? (
                     <button type="button" onClick={() => setEditingVehicle(false)} className="min-h-12 text-base font-bold text-pd-muted">
-                        Cancel editing
+                        {say("Cancel", "رہنے دیں")}
                     </button>
                 ) : (
                     <button type="button" onClick={() => setPart(0)} className="min-h-12 text-base font-bold text-pd-muted">
-                        Change vehicle type
+                        {say("Change vehicle type", "گاڑی کی قسم بدلیں")}
                     </button>
                 )}
             </div>
@@ -584,6 +651,7 @@ function vehicleToForm(vehicle) {
 }
 
 function VehicleSummary({ vehicle }) {
+    const say = useSay();
     const choice = VEHICLE_CHOICES.find((item) => item.id === vehicle.vehicleType) || VEHICLE_CHOICES[2];
     const detail = [vehicle.make, vehicle.model, vehicle.color].filter(Boolean).join(" · ");
 
@@ -593,7 +661,7 @@ function VehicleSummary({ vehicle }) {
                 <img src={choice.sprite} alt="" className="h-12 w-auto object-contain" />
             </span>
             <div className="min-w-0">
-                <p className="text-lg font-extrabold leading-tight">{choice.label}</p>
+                <p className="text-lg font-extrabold leading-tight">{say(...choice.label)}</p>
                 <p className="truncate text-base font-bold tracking-wider text-pd-accent-text">{vehicle.registrationNumber}</p>
                 {detail && <p className="truncate text-sm text-pd-muted">{detail}</p>}
             </div>
@@ -602,13 +670,14 @@ function VehicleSummary({ vehicle }) {
 }
 
 function ReviewStep({ vehicle, submitting, error, notice, rejectionReason, isRejected, onEditDocs, onEditVehicle, onBackToStatus, onSubmit }) {
+    const say = useSay();
     return (
         <>
-            <StepHeading title="Everything look right?" text="Check once, then send it to us." />
+            <StepHeading title={say("Is everything right?", "سب ٹھیک ہے؟")} text={say("Check once, then send it to us.", "ایک نظر دیکھ کر ہمیں بھیج دیں۔")} />
             <ErrorNote message={error} />
             {rejectionReason && (
                 <p className="mb-4 rounded-2xl border border-pd-danger bg-pd-danger-soft px-4 py-3 text-base font-semibold text-pd-danger">
-                    Reason from Safar: {rejectionReason}
+                    {say("Reason:", "وجہ:")} {rejectionReason}
                 </p>
             )}
             {notice && (
@@ -616,36 +685,36 @@ function ReviewStep({ vehicle, submitting, error, notice, rejectionReason, isRej
                     {notice}
                 </p>
             )}
-            <section aria-label="Documents" className="rounded-3xl border border-pd-line bg-pd-surface p-4 shadow-pd">
+            <section aria-label={say("Documents", "دستاویزات")} className="rounded-3xl border border-pd-line bg-pd-surface p-4 shadow-pd">
                 <div className="mb-2 flex items-center justify-between">
-                    <h2 className="text-base font-extrabold">Documents</h2>
-                    <button type="button" onClick={onEditDocs} className="min-h-11 px-2 text-sm font-bold text-pd-accent-text">Change</button>
+                    <h2 className="text-base font-extrabold">{say("Documents", "دستاویزات")}</h2>
+                    <button type="button" onClick={onEditDocs} className="min-h-11 px-2 text-sm font-bold text-pd-accent-text">{say("Change", "بدلیں")}</button>
                 </div>
                 <ul className="flex flex-col gap-2">
                     {SETUP_DOCS.map((doc) => (
                         <li key={doc.type} className="flex items-center justify-between gap-3 text-base">
-                            <span>{doc.title}</span>
+                            <span>{say(...doc.title)}</span>
                             <span className="flex items-center gap-1.5 font-bold text-pd-success">
-                                <Check className="h-4 w-4" aria-hidden="true" /> Uploaded
+                                <Check className="h-4 w-4" aria-hidden="true" /> {say("Sent", "بھیج دیا")}
                             </span>
                         </li>
                     ))}
                 </ul>
             </section>
-            <section aria-label="Vehicle" className="mt-3">
+            <section aria-label={say("Vehicle", "گاڑی")} className="mt-3">
                 <div className="mb-2 flex items-center justify-between">
-                    <h2 className="text-base font-extrabold">Vehicle</h2>
-                    <button type="button" onClick={onEditVehicle} className="min-h-11 px-2 text-sm font-bold text-pd-accent-text">Change</button>
+                    <h2 className="text-base font-extrabold">{say("Vehicle", "گاڑی")}</h2>
+                    <button type="button" onClick={onEditVehicle} className="min-h-11 px-2 text-sm font-bold text-pd-accent-text">{say("Change", "بدلیں")}</button>
                 </div>
                 {vehicle && <VehicleSummary vehicle={vehicle} />}
             </section>
             <div className="mt-auto flex flex-col gap-3 pt-6">
                 <button type="button" onClick={onSubmit} disabled={submitting} className={primaryButton}>
-                    {submitting ? <><Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> Sending…</> : <><Upload className="h-5 w-5" aria-hidden="true" /> Submit for checking</>}
+                    {submitting ? <><Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> {say("Sending…", "بھیج رہے ہیں…")}</> : <><Upload className="h-5 w-5" aria-hidden="true" /> {say("Send for approval", "منظوری کے لیے بھیجیں")}</>}
                 </button>
                 {isRejected && (
                     <button type="button" onClick={onBackToStatus} className="min-h-12 text-base font-bold text-pd-muted">
-                        Back to application status
+                        {say("Back", "واپس")}
                     </button>
                 )}
             </div>
@@ -654,18 +723,19 @@ function ReviewStep({ vehicle, submitting, error, notice, rejectionReason, isRej
 }
 
 function ApprovalStep({ status, rejectionReason, refreshing, onRefresh, onFix, error }) {
+    const say = useSay();
     const rejected = status === "REJECTED";
 
     if (rejected) {
         return (
             <>
-                <StepHeading title="We need a small fix" text="Some details were not accepted. Please check and send again." />
+                <StepHeading title={say("One thing to fix", "ایک چیز ٹھیک کرنی ہے")} text={say("Something was not accepted. Fix it and send again.", "کچھ قبول نہیں ہوا۔ ٹھیک کر کے دوبارہ بھیجیں۔")} />
                 <ErrorNote message={error} />
                 <p className="mb-4 rounded-2xl border border-pd-danger bg-pd-danger-soft px-4 py-3 text-base font-semibold text-pd-danger">
-                    {rejectionReason || "Safar has asked you to update your application. Please review your documents and send them again."}
+                    {rejectionReason || say("Please check your documents and send them again.", "براہ کرم دستاویزات دیکھ کر دوبارہ بھیجیں۔")}
                 </p>
                 <div className="mt-auto flex flex-col gap-3 pt-6">
-                    <button type="button" onClick={onFix} className={primaryButton}>Fix my documents</button>
+                    <button type="button" onClick={onFix} className={primaryButton}>{say("Fix my documents", "دستاویزات ٹھیک کریں")}</button>
                     <RefreshButton refreshing={refreshing} onRefresh={onRefresh} />
                 </div>
             </>
@@ -678,13 +748,16 @@ function ApprovalStep({ status, rejectionReason, refreshing, onRefresh, onFix, e
                 <span className="sf-pulse flex h-24 w-24 items-center justify-center rounded-full bg-pd-accent-soft text-pd-accent-text">
                     <Hourglass className="h-11 w-11" aria-hidden="true" />
                 </span>
-                <h1 className="mt-6 text-balance text-3xl font-extrabold leading-tight tracking-tight">We are checking your details</h1>
+                <h1 className="mt-6 text-balance text-3xl font-extrabold leading-tight tracking-tight">{say("We are checking your details", "ہم آپ کی تفصیل دیکھ رہے ہیں")}</h1>
                 <p className="mt-2 max-w-sm text-pretty text-lg leading-relaxed text-pd-muted">
-                    This usually does not take long. You will be able to go online as soon as you are approved.
+                    {say(
+                        "We will send you a notification. You can go online as soon as you are approved.",
+                        "ہم آپ کو نوٹیفکیشن بھیجیں گے۔ منظوری ملتے ہی آپ آن لائن ہو سکتے ہیں۔"
+                    )}
                 </p>
             </div>
             <ul className="mt-4 flex flex-col gap-2 rounded-3xl border border-pd-line bg-pd-surface p-4 shadow-pd">
-                {["Documents sent", "Vehicle added", "Safar team is checking"].map((line, index) => (
+                {[say("Documents sent", "دستاویزات بھیج دیں"), say("Vehicle added", "گاڑی شامل ہو گئی"), say("Safar team is checking", "سفر ٹیم دیکھ رہی ہے")].map((line, index) => (
                     <li key={line} className="flex items-center gap-3 text-base font-semibold">
                         <span className={`flex h-7 w-7 items-center justify-center rounded-full ${index < 2 ? "bg-pd-accent text-pd-accent-ink" : "bg-pd-accent-soft text-pd-accent-text"}`}>
                             {index < 2 ? <Check className="h-4 w-4" aria-hidden="true" /> : <BadgeCheck className="h-4 w-4" aria-hidden="true" />}
@@ -702,6 +775,7 @@ function ApprovalStep({ status, rejectionReason, refreshing, onRefresh, onFix, e
 }
 
 function RefreshButton({ refreshing, onRefresh }) {
+    const say = useSay();
     return (
         <button
             type="button"
@@ -710,7 +784,7 @@ function RefreshButton({ refreshing, onRefresh }) {
             className="flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl border border-pd-line-strong bg-pd-surface text-base font-extrabold outline-none focus-visible:ring-2 focus-visible:ring-pd-accent disabled:opacity-60"
         >
             <RefreshCw className={`h-5 w-5 ${refreshing ? "animate-spin" : ""}`} aria-hidden="true" />
-            Check my status
+            {say("Check my status", "اپنی حالت دیکھیں")}
         </button>
     );
 }

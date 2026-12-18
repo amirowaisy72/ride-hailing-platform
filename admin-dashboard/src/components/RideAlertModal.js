@@ -1,6 +1,7 @@
 "use client";
 
-import { CarFront, Phone, X } from "lucide-react";
+import { CarFront, X } from "lucide-react";
+import ContactButtons from "@/components/ContactButtons";
 
 // Shared ride-alert detail view (Update 2, 5 Dec 2026). Rendered by
 // the global AdminRideAlerts popup the moment a ride goes live, and
@@ -32,22 +33,16 @@ function DriverRow({ driver, tone }) {
                     {typeof driver.distanceMeters === "number"
                         ? ` · ${(driver.distanceMeters / 1000).toFixed(1)} km away`
                         : ""}
+                    {tone === "online" && driver.gpsFresh === false
+                        ? " · GPS purana hai, shayad app band ho"
+                        : ""}
                 </p>
             </div>
-            {driver.phone ? (
-                <a
-                    href={`tel:${driver.phone}`}
-                    className="flex items-center gap-2 rounded-xl bg-[#087F5B] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-[#066e4f]"
-                >
-                    <Phone size={14} />
-                    Call
-                </a>
-            ) : (
-                <span className="flex items-center gap-2 rounded-xl bg-slate-100 px-3.5 py-2 text-xs font-bold text-slate-400">
-                    <Phone size={14} />
-                    No number
-                </span>
-            )}
+            <ContactButtons
+                phone={driver.phone}
+                name={driver.name}
+                message={`Assalam o Alaikum ${driver.name}, Safar par ek savari intezar mein hai. App khol kar Online karein aur offer bhejein.`}
+            />
         </li>
     );
 }

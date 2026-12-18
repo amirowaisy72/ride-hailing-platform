@@ -145,6 +145,11 @@ const startServer = async () => {
     // Expire abandoned ride requests (no driver selected within 15 min)
     // so stale requests stop piling up for drivers.
     require("./services/rideExpiryService").startRideExpiry();
+    // Announce waiting rides again, switch dead "online" drivers off, and
+    // remind new drivers to finish their documents.
+    require("./services/rideDispatchService").startRideRedispatch();
+    require("./services/ghostDriverService").startGhostDriverCheck();
+    require("./services/onboardingReminderService").startOnboardingReminders();
 
     httpServer.listen(PORT, () => {
         console.log(`API + WebSocket running on port ${PORT}`);

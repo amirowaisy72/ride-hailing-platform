@@ -5,6 +5,7 @@ const { publishEvent } = require("../services/socketService");
 const { sendPushToUser } = require("../services/pushService");
 const RideOffer = require("../models/RideOffer");
 const { findDriversWithExpandedRadius } = require("../services/driverMatchingService");
+const { startDispatch } = require("../services/rideDispatchService");
 const { recordMissedRide } = require("../services/missedRideRetryService");
 const {
     canCancelAsNoShow,
@@ -257,6 +258,10 @@ const cancelRideAsDriver = async (req, res, driver) => {
                     acceptedAt: null,
                     driverArrivedAt: null,
                     pickupWaitingSince: null,
+                    // A fresh search: without this a ride released late
+                    // was already past its expiry and vanished at once.
+                    searchStartedAt: new Date(),
+                    dispatchCount: 0,
                 },
             },
             { new: true }
@@ -299,26 +304,8 @@ const cancelRideAsDriver = async (req, res, driver) => {
             { type: "RIDE_DRIVER_CANCELLED", rideId: ride._id.toString() }
         );
 
-        try {
-            const [longitude, latitude] = ride.pickup.coordinates;
-            const { drivers } = await findDriversWithExpandedRadius(
-                longitude, latitude, ride.vehicleType
-            );
-
-            for (const nearbyDriver of drivers) {
-                if (String(nearbyDriver._id) === String(driver._id)) {
-                    continue;
-                }
-
-                publishEvent(
-                    "ride:created",
-                    `driver:${nearbyDriver.userId}`,
-                    { rideId: ride._id.toString() }
-                );
-            }
-        } catch (error) {
-            console.error("Driver-cancel re-search notification failed:", error.message);
-        }
+        // Search again from the start, for everyone but this driver.
+        void startDispatch(ride._id, { excludeDriverId: driver._id });
 
         return res.json({
             success: true,

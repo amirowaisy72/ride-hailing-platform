@@ -118,7 +118,7 @@ const getServiceAreas = async (req, res) => {
 // other service-area endpoints ({ success, message, area }).
 const updateServiceArea = async (req, res) => {
     try {
-        const { name, city, coordinates, active } = req.body;
+        const { name, city, coordinates, active, focus } = req.body;
         const updates = {};
 
         if (name !== undefined) {
@@ -165,6 +165,16 @@ const updateServiceArea = async (req, res) => {
                 });
             }
             updates.active = active;
+        }
+
+        if (focus !== undefined) {
+            if (typeof focus !== "boolean") {
+                return res.status(400).json({
+                    success: false,
+                    message: "Focus must be true or false",
+                });
+            }
+            updates.focus = focus;
         }
 
         if (Object.keys(updates).length === 0) {

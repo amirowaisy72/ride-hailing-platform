@@ -30,7 +30,14 @@ jobs:
         run: npm ci
 
       - name: Build web export
-        run: npm run build
+        # .env files are git-ignored, so without these two public
+        # addresses the app would be built to talk to localhost.
+        env:
+          NEXT_PUBLIC_API_URL: https://ride-hailing-api-tezd.onrender.com/api/v1
+          NEXT_PUBLIC_WEBSOCKET_URL: https://ride-hailing-api-tezd.onrender.com
+        run: |
+          npm run build
+          grep -rqF "$NEXT_PUBLIC_API_URL" out || { echo "Live API address missing from the web export"; exit 1; }
 
       - name: Sync Capacitor Android
         run: npx cap sync android
@@ -114,6 +121,6 @@ jobs:
       - name: Upload .aab artifact
         uses: actions/upload-artifact@v4
         with:
-          name: safar-release-1.0.10
+          name: safar-release-1.0.11
           path: driver-passenger-frontend/android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error

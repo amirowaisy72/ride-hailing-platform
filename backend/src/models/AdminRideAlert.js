@@ -27,6 +27,8 @@ const driverSnapshotSchema = new mongoose.Schema(
         phone: { type: String, default: null },
         distanceMeters: { type: Number, default: null },
         isAvailable: { type: Boolean, default: false },
+        // Had a GPS fix in the last two minutes when the alert was made.
+        gpsFresh: { type: Boolean, default: false },
     },
     { _id: false }
 );

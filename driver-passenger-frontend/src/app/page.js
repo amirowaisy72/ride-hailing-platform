@@ -8,10 +8,14 @@ import { ArrowRight } from "lucide-react";
 import { BRAND } from "@/config/brand";
 import RouteHeroCard from "@/components/landing/RouteHeroCard";
 import SafarLoader from "@/components/SafarLoader";
+import LanguageToggle from "@/components/i18n/LanguageToggle";
+import { useLanguage } from "@/components/i18n/LanguageProvider";
 
 export default function Home() {
   const router = useRouter();
   const { user, loading } = useAuth();
+  const { isUrdu } = useLanguage();
+  const say = (en, ur) => (isUrdu ? ur : en);
 
   useEffect(() => {
     if (loading || !user) return;
@@ -40,9 +44,10 @@ export default function Home() {
             alt=""
             className="h-10 w-10 shrink-0 rounded-xl object-cover shadow-pd"
           />
-          <span className="text-lg font-bold tracking-tight">
+          <span className="flex-1 text-lg font-bold tracking-tight">
             {BRAND.name}
           </span>
+          <LanguageToggle />
         </header>
 
         <section className="flex min-h-0 flex-1 flex-col justify-center gap-6 overflow-y-auto px-6 py-5 pd-no-scrollbar">
@@ -52,21 +57,18 @@ export default function Home() {
             className="pd-rise flex flex-col gap-3"
             style={{ animationDelay: "80ms" }}
           >
-            <span className="flex w-fit items-center gap-2 rounded-full border border-pd-line bg-pd-surface px-3 py-1.5 text-[11px] font-bold tracking-[0.14em] text-pd-text-2">
-              <span className="h-1.5 w-1.5 rounded-full bg-pd-accent" />
-              MOVE SMARTER
-            </span>
-
             <h1 className="text-balance text-[clamp(32px,9vw,42px)] font-extrabold leading-[1.08] tracking-tight">
-              Your ride.
+              {say("Your ride.", "آپ کی سواری۔")}
               <span className="block text-pd-accent dark:text-pd-accent-text">
-                Your choice.
+                {say("Your fare.", "آپ کا کرایہ۔")}
               </span>
             </h1>
 
             <p className="text-pretty text-base leading-relaxed text-pd-muted">
-              Find your ride, choose your fare, and travel
-              comfortably with drivers around you.
+              {say(
+                "Say where you are going and what you will pay. Verified drivers near you send their offers.",
+                "بتائیں کہاں جانا ہے اور کتنا کرایہ دیں گے۔ قریبی تصدیق شدہ ڈرائیور آفر بھیجیں گے۔"
+              )}
             </p>
           </div>
         </section>
@@ -79,19 +81,19 @@ export default function Home() {
             href="/login"
             className="group flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-pd-accent text-base font-bold text-pd-accent-ink shadow-pd transition-transform outline-none focus-visible:ring-2 focus-visible:ring-pd-accent focus-visible:ring-offset-2 focus-visible:ring-offset-pd-bg active:scale-[0.98]"
           >
-            Get Started
+            {say("Get started", "شروع کریں")}
             <ArrowRight
-              className="h-5 w-5 transition-transform group-hover:translate-x-0.5"
+              className="h-5 w-5 transition-transform group-hover:translate-x-0.5 rtl:rotate-180"
               strokeWidth={2.5}
               aria-hidden="true"
             />
           </Link>
 
           <p className="text-center text-sm text-pd-muted">
-            Passenger or driver?{" "}
-            <span className="font-semibold text-pd-text-2">
-              Sign in to continue.
-            </span>
+            {say(
+              "For passengers and drivers",
+              "مسافر اور ڈرائیور دونوں کے لیے"
+            )}
           </p>
         </footer>
       </div>
